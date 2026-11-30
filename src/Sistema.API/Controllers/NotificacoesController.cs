@@ -242,7 +242,7 @@ public class NotificacoesController(SistemaDbContext db) : ControllerBase
         {
             tipo = "etiqueta", quantidade = etiquetas, cor = "warning", icone = "mdi-tag-remove-outline",
             titulo = "Etiquetas desatualizadas",
-            texto = $"{etiquetas} produto(s) com preço/validade alterado — reimprima a etiqueta.",
+            texto = $"{etiquetas} produto(s) com preço alterado — reimprima a etiqueta.",
             rota = "/estoque/produtos", porLoja = etiquetaPorLoja
         });
         if (estoqueBaixo > 0) itens.Add(new

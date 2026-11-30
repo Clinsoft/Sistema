@@ -382,7 +382,7 @@
     <v-alert v-if="qtdEtiquetaDesatualizada > 0" type="warning" variant="tonal" density="compact"
       rounded="lg" class="mb-3" icon="mdi-tag-remove-outline">
       <div class="d-flex align-center flex-wrap ga-2">
-        <span><b>{{ qtdEtiquetaDesatualizada }}</b> produto(s) com <b>etiqueta desatualizada</b> — o preço/validade mudou, reimprima a etiqueta.</span>
+        <span><b>{{ qtdEtiquetaDesatualizada }}</b> produto(s) com <b>etiqueta desatualizada</b> — o preço mudou, reimprima a etiqueta.</span>
         <v-spacer />
         <v-btn size="small" variant="tonal" color="warning"
           @click="filtroEtiqueta = !filtroEtiqueta">{{ filtroEtiqueta ? 'Ver todos' : 'Ver só esses' }}</v-btn>

@@ -559,13 +559,11 @@ public partial class ValidadeController(SistemaDbContext db, IUnitOfWork uow) : 
         var url = await SalvarImagemLoteAsync(lote.Id, req.ImagemBase64, ct);
         if (url is not null) lote.DefinirImagem(url);
 
-        // Só reimprime etiqueta se a VALIDADE realmente mudou (regra: sem mudança de
-        // preço/validade não sugere reimprimir). Carimba o momento p/ o controle por loja.
-        if (validadeMudou)
-        {
-            var prodEtiq = await db.Produtos.FindAsync([lote.ProdutoId], ct);
-            prodEtiq?.MarcarEtiquetaParaReimprimir();
-        }
+        // Etiqueta de GÔNDOLA é de PREÇO — NÃO marca mais para reimprimir por mudança de
+        // validade/lote novo (decisão 30/11/2026: gerava alerta a cada remessa mesmo com o
+        // preço e a gôndola corretos). A etiqueta de gôndola só fica "desatualizada" quando
+        // o PREÇO muda. Validade tem o fluxo próprio (aba Validade/Pendentes + etiqueta de
+        // validade/oferta). `validadeMudou` segue valendo p/ a mensagem de retorno.
 
         // Marca o item da NOTA como concluído (validade + lote), para o progresso
         // "já registrei este" persistir mesmo se recarregar a tela / sair pro almoço.

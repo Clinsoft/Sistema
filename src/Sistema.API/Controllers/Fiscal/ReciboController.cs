@@ -662,6 +662,101 @@ hr {{ border:0; border-top:1px dashed #000; margin:4px 0; }}
         return File(pdf.GeneratePdf(), "application/pdf", $"recibo-venda-{venda.Numero}.pdf");
     }
 
+    /// <summary>Romaneio de ENTREGA (térmico 80mm): itens, taxa de entrega, total a receber,
+    /// forma de pagamento e dados do cliente (nome/telefone/endereço) — para o entregador.</summary>
+    [HttpGet("venda/{vendaId:guid}/romaneio")]
+    public async Task<IActionResult> Romaneio(Guid vendaId, CancellationToken ct)
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+
+        var venda = await db.Vendas.AsNoTracking()
+            .Include(v => v.Itens).Include(v => v.Pagamentos)
+            .FirstOrDefaultAsync(v => v.Id == vendaId, ct)
+            ?? throw new KeyNotFoundException("Venda não encontrada.");
+
+        var empresa = await db.Empresas.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == venda.EmpresaId, ct);
+        var atendente = await db.Usuarios.AsNoTracking()
+            .Where(u => u.Id == (venda.VendedorId ?? venda.UsuarioId))
+            .Select(u => u.Nome).FirstOrDefaultAsync(ct);
+
+        static string FormaTexto(Domain.Vendas.Entities.FormaPagamento f) => f switch
+        {
+            Domain.Vendas.Entities.FormaPagamento.Dinheiro      => "Dinheiro",
+            Domain.Vendas.Entities.FormaPagamento.Pix           => "Pix",
+            Domain.Vendas.Entities.FormaPagamento.CartaoCredito => "Cartao Credito",
+            Domain.Vendas.Entities.FormaPagamento.CartaoDebito  => "Cartao Debito",
+            Domain.Vendas.Entities.FormaPagamento.Crediario     => "Crediario",
+            _ => f.ToString(),
+        };
+
+        const int larg = 32;
+        static string Linha(string esq, string dir)
+        {
+            if (esq.Length + dir.Length + 1 > larg) esq = esq[..Math.Max(0, larg - dir.Length - 1)];
+            return esq + new string(' ', Math.Max(1, larg - esq.Length - dir.Length)) + dir;
+        }
+        var traco = new string('-', larg);
+        var brl = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+        RegistrarFonteMono();
+        var fonteMono = _fonteMonoDisponivel ? "DejaVu Sans Mono" : null;
+
+        var pdf = Document.Create(doc =>
+        {
+            doc.Page(page =>
+            {
+                page.ContinuousSize(80, Unit.Millimetre);
+                page.Margin(4, Unit.Millimetre);
+                page.DefaultTextStyle(t => fonteMono != null ? t.FontSize(9).FontFamily(fonteMono) : t.FontSize(9));
+
+                page.Content().Column(col =>
+                {
+                    col.Item().AlignCenter().Text(empresa?.RazaoSocial ?? "LOJA").Bold().FontSize(11);
+                    col.Item().PaddingTop(2).AlignCenter().Text("ROMANEIO DE ENTREGA").Bold().FontSize(12);
+                    col.Item().AlignCenter().Text($"Pedido {venda.Numero} - {venda.DataHora:dd/MM/yy HH:mm}").FontSize(8);
+                    col.Item().Text(traco);
+
+                    // Dados da entrega (destaque — é o que o entregador usa).
+                    col.Item().Text("ENTREGAR PARA:").Bold();
+                    if (!string.IsNullOrWhiteSpace(venda.EntregaNome))
+                        col.Item().Text(venda.EntregaNome!).Bold();
+                    if (!string.IsNullOrWhiteSpace(venda.EntregaTelefone))
+                        col.Item().Text($"Tel: {venda.EntregaTelefone}");
+                    if (!string.IsNullOrWhiteSpace(venda.EntregaEndereco))
+                        col.Item().Text(venda.EntregaEndereco!);
+                    col.Item().Text(traco);
+
+                    foreach (var item in venda.Itens)
+                    {
+                        col.Item().Text(item.Descricao);
+                        col.Item().Text(Linha($"  {item.Quantidade.ToString("0.###", brl)} x {item.PrecoUnitario.ToString("N2", brl)}",
+                                              item.Total.ToString("N2", brl)));
+                    }
+
+                    col.Item().Text(traco);
+                    col.Item().Text(Linha("Produtos", "R$ " + venda.Total.ToString("N2", brl)));
+                    col.Item().Text(Linha("Taxa de entrega", "R$ " + venda.TaxaEntrega.ToString("N2", brl)));
+                    col.Item().Text(Linha("TOTAL A RECEBER", "R$ " + venda.ValorAReceber.ToString("N2", brl))).Bold().FontSize(11);
+
+                    col.Item().PaddingTop(2).Text("Pagamento:").FontSize(8);
+                    foreach (var pag in venda.Pagamentos)
+                        col.Item().Text(Linha(FormaTexto(pag.Forma), pag.Valor.ToString("N2", brl)));
+                    if (venda.Troco > 0)
+                        col.Item().Text(Linha("Troco", venda.Troco.ToString("N2", brl)));
+
+                    col.Item().Text(traco);
+                    if (!string.IsNullOrWhiteSpace(atendente))
+                        col.Item().Text($"Atendente: {atendente}").FontSize(8);
+                    col.Item().PaddingTop(6).Text("Recebido por: ______________________").FontSize(8);
+                    col.Item().PaddingTop(2).AlignCenter().Text("Documento sem valor fiscal").FontSize(7);
+                });
+            });
+        });
+
+        return File(pdf.GeneratePdf(), "application/pdf", $"romaneio-{venda.Numero}.pdf");
+    }
+
     // Registra a fonte monoespaçada do sistema (Linux) uma única vez, para o
     // cupom ficar alinhado. Se não achar, o QuestPDF usa a fonte padrão.
     private static bool _fonteMonoTentada;

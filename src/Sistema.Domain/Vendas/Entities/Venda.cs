@@ -24,6 +24,19 @@ public class Venda : Entity
 
     public string? Observacao { get; private set; }
 
+    // ── Entrega (tele-entrega) ───────────────────────────────────────────────
+    // A TAXA DE ENTREGA fica FORA do fiscal: não entra em SubTotal/Total (base da
+    // NFC-e), só no que o cliente paga (ValorAReceber) e no romaneio/financeiro.
+    public bool EhEntrega { get; private set; }
+    public decimal TaxaEntrega { get; private set; }
+    public string? EntregaNome { get; private set; }
+    public string? EntregaTelefone { get; private set; }
+    public string? EntregaEndereco { get; private set; }
+    public StatusEntrega? EntregaStatus { get; private set; }
+
+    /// <summary>O que o cliente paga = produtos (Total, fiscal) + taxa de entrega (não fiscal).</summary>
+    public decimal ValorAReceber => Total + TaxaEntrega;
+
     // CPF do consumidor para NFC-e (opcional, informado no PDV)
     public string? CpfCnpjConsumidor { get; private set; }
 
@@ -75,8 +88,24 @@ public class Venda : Entity
         _pagamentos.Add(PagamentoVenda.Criar(Id, forma, Math.Round(valor, 2, MidpointRounding.AwayFromZero),
             parcelas, descricao, operadoraCartaoId));
         TotalPago = _pagamentos.Sum(p => p.Valor);
-        Troco = Math.Max(0, TotalPago - Total);
+        Troco = Math.Max(0, TotalPago - ValorAReceber);
     }
+
+    /// <summary>Marca a venda como ENTREGA e grava a taxa (fora do fiscal) + dados do cliente.
+    /// A taxa não altera itens/Total (NFC-e intacta); só muda o que o cliente paga.</summary>
+    public void DefinirEntrega(decimal taxa, string? nome, string? telefone, string? endereco)
+    {
+        EhEntrega = true;
+        TaxaEntrega = Math.Max(0, Math.Round(taxa, 2));
+        EntregaNome = string.IsNullOrWhiteSpace(nome) ? null : nome.Trim();
+        EntregaTelefone = string.IsNullOrWhiteSpace(telefone) ? null : telefone.Trim();
+        EntregaEndereco = string.IsNullOrWhiteSpace(endereco) ? null : endereco.Trim();
+        EntregaStatus ??= StatusEntrega.Pendente;
+        Troco = Math.Max(0, TotalPago - ValorAReceber);
+    }
+
+    /// <summary>Avança o estado logístico da entrega (Pendente → Saiu → Entregue / Cancelada).</summary>
+    public void AvancarEntrega(StatusEntrega status) => EntregaStatus = status;
 
     public void InformarCpfCnpjConsumidor(string cpfOuCnpj) => CpfCnpjConsumidor = cpfOuCnpj.ToUpperInvariant();
 
@@ -119,7 +148,8 @@ public class Venda : Entity
         // Rede de segurança: além do total já vir da soma dos itens (que agora usa o total
         // da balança), o erro máximo de arredondamento por item ≈ preço × 0,0005 (meio grama).
         var tolerancia = Math.Min(0.50m, Math.Max(0.02m, _itens.Sum(i => i.PrecoUnitario) * 0.001m));
-        if (TotalPago < Total - tolerancia) throw new InvalidOperationException("Pagamento insuficiente.");
+        // Compara com ValorAReceber (produtos + taxa de entrega). Em venda normal TaxaEntrega=0.
+        if (TotalPago < ValorAReceber - tolerancia) throw new InvalidOperationException("Pagamento insuficiente.");
 
         Status = StatusVenda.Finalizada;
         DataHoraFechamento = DateTime.Now;
@@ -155,3 +185,6 @@ public class Venda : Entity
 }
 
 public enum StatusVenda { EmAberto, Finalizada, Cancelada }
+
+/// <summary>Estado logístico de uma venda de ENTREGA (tele-entrega).</summary>
+public enum StatusEntrega { Pendente, SaiuParaEntrega, Entregue, Cancelada }

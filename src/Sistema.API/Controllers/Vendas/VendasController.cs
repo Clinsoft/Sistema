@@ -39,7 +39,8 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
     public async Task<IActionResult> Finalizar(Guid id, [FromBody] FinalizarVendaRequest req, CancellationToken ct)
     {
         var resultado = await mediator.Send(
-            new FinalizarVendaCommand(id, req.Pagamentos, req.CpfCnpjConsumidor, req.CashbackUsado), ct);
+            new FinalizarVendaCommand(id, req.Pagamentos, req.CpfCnpjConsumidor, req.CashbackUsado,
+                req.EhEntrega, req.TaxaEntrega, req.EntregaNome, req.EntregaTelefone, req.EntregaEndereco), ct);
 
         // Após o MediatR publicar o VendaFinalizadaEvent, o EmitirNFCeHandler já salvou a NFC-e
         // (despacho síncrono no SaveChanges). Buscamos os dados da nota para retornar ao PDV.
@@ -68,7 +69,59 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
         {
             resultado.Numero, resultado.Total, resultado.Troco, resultado.NotaFiscalId,
             qrCode, chaveAcesso, nfceAutorizada, imprimirAutomatico,
+            resultado.EhEntrega, resultado.TaxaEntrega, resultado.ValorAReceber, vendaId = id,
         });
+    }
+
+    /// <summary>Lista as ENTREGAS (vendas com entrega) do dia/loja para a gestão logística.</summary>
+    [HttpGet("entregas")]
+    public async Task<IActionResult> Entregas([FromQuery] Guid empresaId,
+        [FromQuery] DateTime? inicio, [FromQuery] DateTime? fim, [FromQuery] string? status,
+        CancellationToken ct = default)
+    {
+        var ini = (inicio ?? DateTime.Today).Date;
+        var f = (fim ?? DateTime.Today).Date.AddDays(1);
+
+        var q = db.Vendas.AsNoTracking().Where(v => v.EmpresaId == empresaId && v.EhEntrega
+            && v.Status == Domain.Vendas.Entities.StatusVenda.Finalizada
+            && v.DataHora >= ini && v.DataHora < f);
+
+        // Atendente só vê as entregas da própria loja.
+        if (User.EhAtendente())
+        {
+            var loja = User.LojaClaim() ?? Guid.Empty;
+            q = q.Where(v => v.LocalEstoqueId == loja);
+        }
+        if (!string.IsNullOrWhiteSpace(status) &&
+            Enum.TryParse<Domain.Vendas.Entities.StatusEntrega>(status, out var st))
+            q = q.Where(v => v.EntregaStatus == st);
+
+        var lista = await q.OrderByDescending(v => v.DataHora)
+            .Select(v => new
+            {
+                v.Id, v.Numero, v.DataHora,
+                v.EntregaNome, v.EntregaTelefone, v.EntregaEndereco,
+                v.TaxaEntrega, produtos = v.Total, valorAReceber = v.Total + v.TaxaEntrega,
+                status = v.EntregaStatus != null ? v.EntregaStatus.ToString() : "Pendente",
+                v.LocalEstoqueId,
+            }).ToListAsync(ct);
+        return Ok(lista);
+    }
+
+    public record EntregaStatusRequest(string Status);
+
+    /// <summary>Avança o estado logístico de uma entrega (Pendente/SaiuParaEntrega/Entregue/Cancelada).</summary>
+    [HttpPost("{id:guid}/entrega/status")]
+    public async Task<IActionResult> AtualizarStatusEntrega(Guid id, [FromBody] EntregaStatusRequest req, CancellationToken ct)
+    {
+        if (!Enum.TryParse<Domain.Vendas.Entities.StatusEntrega>(req.Status, out var st))
+            return BadRequest(new { mensagem = "Status inválido." });
+        var venda = await db.Vendas.FirstOrDefaultAsync(v => v.Id == id, ct);
+        if (venda is null) return NotFound(new { mensagem = "Venda não encontrada." });
+        if (!venda.EhEntrega) return BadRequest(new { mensagem = "Esta venda não é uma entrega." });
+        venda.AvancarEntrega(st);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { mensagem = $"Entrega: {st}." });
     }
 
     /// <summary>Lista vendas por período, com nome do cliente e filtro opcional por status.</summary>
@@ -162,4 +215,6 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
 
 public record AdicionarItemRequest(Guid ProdutoId, decimal Quantidade, decimal? PrecoUnitario = null, decimal PercentualDesconto = 0, decimal? DescontoValor = null, decimal? TotalInformado = null);
 public record FinalizarVendaRequest(IList<PagamentoDto> Pagamentos, string? CpfCnpjConsumidor = null,
-    decimal CashbackUsado = 0);
+    decimal CashbackUsado = 0,
+    bool EhEntrega = false, decimal TaxaEntrega = 0,
+    string? EntregaNome = null, string? EntregaTelefone = null, string? EntregaEndereco = null);

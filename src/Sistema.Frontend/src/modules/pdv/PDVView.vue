@@ -242,9 +242,17 @@
             <span><v-icon size="14" class="mr-1">mdi-wallet-giftcard</v-icon>Cashback usado</span>
             <span>− R$ {{ fmt(cashbackAplicado) }}</span>
           </div>
+          <div v-if="ehEntrega && taxaEntrega > 0" class="pdv-totais-linha" style="color:#2563eb">
+            <span><v-icon size="14" class="mr-1">mdi-moped</v-icon>Taxa de entrega</span>
+            <span>+ R$ {{ fmt(taxaEntrega) }}</span>
+          </div>
           <div class="pdv-totais-total">
             <span class="pdv-total-label">Total a pagar</span>
-            <span class="pdv-total-valor">R$ {{ fmt(total) }}</span>
+            <span class="pdv-total-valor">R$ {{ fmt(valorAReceber) }}</span>
+          </div>
+          <div v-if="ehEntrega && taxaEntrega > 0" class="pdv-totais-linha" style="font-size:11px;color:#94a3b8">
+            <span>produtos (cupom)</span>
+            <span>R$ {{ fmt(total) }}</span>
           </div>
         </div>
       </div>
@@ -307,6 +315,27 @@
               @input="onInputDoc"
             />
           </div>
+        </div>
+
+        <!-- Entrega (tele-entrega) -->
+        <div class="pdv-pag-section">
+          <div class="pdv-pag-label d-flex align-center justify-space-between">
+            <span><v-icon size="14" class="mr-1">mdi-moped</v-icon>Entrega</span>
+            <v-switch v-model="ehEntrega" color="#2563eb" density="compact" hide-details inset />
+          </div>
+          <v-expand-transition>
+            <div v-if="ehEntrega">
+              <v-text-field v-model="entregaNome" placeholder="Nome do cliente"
+                variant="outlined" density="compact" hide-details class="mb-2" prepend-inner-icon="mdi-account-outline" />
+              <v-text-field v-model="entregaTelefone" placeholder="Telefone / WhatsApp"
+                variant="outlined" density="compact" hide-details class="mb-2" prepend-inner-icon="mdi-phone-outline" />
+              <v-textarea v-model="entregaEndereco" placeholder="Endereço de entrega (rua, nº, bairro, referência)"
+                variant="outlined" density="compact" hide-details rows="2" auto-grow class="mb-2" prepend-inner-icon="mdi-map-marker-outline" />
+              <v-text-field v-model.number="taxaEntrega" label="Taxa de entrega" type="number" min="0" prefix="R$"
+                variant="outlined" density="compact" hide-details
+                hint="Não entra no cupom fiscal — só no romaneio" persistent-hint />
+            </div>
+          </v-expand-transition>
         </div>
 
         <!-- Cashback do Clube -->
@@ -442,13 +471,13 @@
               <v-icon icon="mdi-cash-refund" size="18" class="mr-1" />
               Troco: <strong>R$ {{ fmt(troco) }}</strong>
             </div>
-            <div v-else-if="totalPago >= total && total > 0" class="pdv-status-ok">
+            <div v-else-if="totalPago >= valorAReceber && valorAReceber > 0" class="pdv-status-ok">
               <v-icon icon="mdi-check-circle-outline" size="18" class="mr-1" />
               Pagamento confirmado
             </div>
-            <div v-else-if="totalPago > 0 && totalPago < total" class="pdv-status-falta">
+            <div v-else-if="totalPago > 0 && totalPago < valorAReceber" class="pdv-status-falta">
               <v-icon icon="mdi-alert-circle-outline" size="18" class="mr-1" />
-              Faltam: <strong>R$ {{ fmt(total - totalPago) }}</strong>
+              Faltam: <strong>R$ {{ fmt(valorAReceber - totalPago) }}</strong>
             </div>
           </template>
         </div>
@@ -1319,15 +1348,25 @@ const cashbackMax = computed(() => {
 })
 const cashbackAplicado = computed(() => (usarCashback.value ? cashbackMax.value : 0))
 const total = computed(() => Math.max(0, totalAntesCashback.value - cashbackAplicado.value))
+
+// ── Entrega (tele-entrega): taxa FORA do fiscal ──
+const ehEntrega = ref(false)
+const taxaEntrega = ref(0)
+const entregaNome = ref('')
+const entregaTelefone = ref('')
+const entregaEndereco = ref('')
+// O que o cliente paga = produtos (total, fiscal) + taxa de entrega.
+const valorAReceber = computed(() => total.value + (ehEntrega.value ? (taxaEntrega.value || 0) : 0))
+
 const totalPago = computed(() => pagamentos.value.reduce((s, p) => s + (p.valor ?? 0), 0))
-const troco = computed(() => Math.max(0, totalPago.value - total.value))
+const troco = computed(() => Math.max(0, totalPago.value - valorAReceber.value))
 const podeFinalizarVenda = computed(() =>
-  itens.value.length > 0 && totalPago.value >= total.value && total.value > 0)
+  itens.value.length > 0 && totalPago.value >= valorAReceber.value && valorAReceber.value > 0)
 
 const statusPagamentoClass = computed(() => {
   if (!pagamentos.value.length) return 'pdv-status--neutro'
   if (troco.value > 0) return 'pdv-status--troco'
-  if (totalPago.value >= total.value && total.value > 0) return 'pdv-status--ok'
+  if (totalPago.value >= valorAReceber.value && valorAReceber.value > 0) return 'pdv-status--ok'
   return 'pdv-status--falta'
 })
 
@@ -1966,6 +2005,7 @@ async function finalizar() {
       numero: string; total: number; troco: number
       notaFiscalId?: string; qrCode?: string; chaveAcesso?: string
       nfceAutorizada?: boolean; imprimirAutomatico?: boolean
+      ehEntrega?: boolean
     }>(`/vendas/${vendaId}/finalizar`, {
       pagamentos: pagamentos.value.map(p => ({
         forma: mapaFormaPagamento[p.tipo] ?? p.tipo,
@@ -1975,7 +2015,19 @@ async function finalizar() {
       })),
       cpfCnpjConsumidor: docValido ? docRaw : null,
       cashbackUsado: cashbackAplicado.value,
+      // Entrega: taxa fora do fiscal + dados do cliente.
+      ehEntrega: ehEntrega.value,
+      taxaEntrega: ehEntrega.value ? (taxaEntrega.value || 0) : 0,
+      entregaNome: ehEntrega.value ? (entregaNome.value || null) : null,
+      entregaTelefone: ehEntrega.value ? (entregaTelefone.value || null) : null,
+      entregaEndereco: ehEntrega.value ? (entregaEndereco.value || null) : null,
     })
+
+    // Entrega: imprime o ROMANEIO (cupom não fiscal) para o entregador.
+    const vendaEhEntrega = ehEntrega.value
+    if (vendaEhEntrega) {
+      try { await imprimirRomaneio(vendaId) } catch { /* segue mesmo se a impressão falhar */ }
+    }
 
     // Crediário: abre o contrato (gera parcelas → contas a receber) vinculado à venda.
     const pagCrediario = pagamentos.value.find(p => p.tipo === 'Crediário')
@@ -2035,6 +2087,8 @@ function novaVenda() {
   clienteId.value = null; cpfConsumidor.value = ''
   tipoDocConsumidor.value = 'cpf'; itemSelecionado.value = null
   ultimaVendaQrCode.value = null; ultimaVendaChave.value = null
+  ehEntrega.value = false; taxaEntrega.value = 0
+  entregaNome.value = ''; entregaTelefone.value = ''; entregaEndereco.value = ''
   dialogComprovante.value = false
   // Se a venda gerou direito ao sorteio, abre agora o cupom (após fechar o comprovante).
   if (sorteioPendente.value) {
@@ -2184,6 +2238,12 @@ async function imprimirComprovante() {
     blob = res.data
   }
   imprimirPdfBlob(blob)
+}
+
+// Romaneio de entrega (cupom não fiscal) — imprime para o entregador.
+async function imprimirRomaneio(vendaId: string) {
+  const res = await api.get(`/fiscal/recibo/venda/${vendaId}/romaneio`, { responseType: 'blob' })
+  imprimirPdfBlob(res.data)
 }
 
 // Envia o PDF direto para a impressão (impressora padrão do Windows) via iframe

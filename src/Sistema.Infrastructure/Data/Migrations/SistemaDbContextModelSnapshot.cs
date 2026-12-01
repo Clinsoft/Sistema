@@ -5060,6 +5060,18 @@ namespace Sistema.Infrastructure.Data.Migrations
                     b.Property<Guid?>("ClienteId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CobrancaCopiaCola")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CobrancaMetodo")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("CobrancaStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CobrancaTid")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("CpfCnpjConsumidor")
                         .HasColumnType("nvarchar(max)");
 

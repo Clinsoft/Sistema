@@ -5072,8 +5072,23 @@ namespace Sistema.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("DataHoraFechamento")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("EhEntrega")
+                        .HasColumnType("bit");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EntregaEndereco")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EntregaNome")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("EntregaStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntregaTelefone")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("LocalEstoqueId")
                         .HasColumnType("uniqueidentifier");
@@ -5096,6 +5111,9 @@ namespace Sistema.Infrastructure.Data.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.Property<decimal>("SubTotal")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("TaxaEntrega")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("Total")

@@ -15,7 +15,13 @@ public record FinalizarVendaCommand(
     Guid VendaId,
     IList<PagamentoDto> Pagamentos,
     string? CpfCnpjConsumidor = null,
-    decimal CashbackUsado = 0) : IRequest<FinalizarVendaResult>;
+    decimal CashbackUsado = 0,
+    // ── Entrega (tele-entrega): taxa FORA do fiscal ──
+    bool EhEntrega = false,
+    decimal TaxaEntrega = 0,
+    string? EntregaNome = null,
+    string? EntregaTelefone = null,
+    string? EntregaEndereco = null) : IRequest<FinalizarVendaResult>;
 
 /// <summary>
 /// Dados para o PDV exibir comprovante e QR Code.
@@ -27,7 +33,10 @@ public record FinalizarVendaResult(
     decimal Troco,
     Guid? NotaFiscalId = null,
     string? QrCode = null,
-    string? ChaveAcesso = null);
+    string? ChaveAcesso = null,
+    bool EhEntrega = false,
+    decimal TaxaEntrega = 0,
+    decimal ValorAReceber = 0);
 
 public class FinalizarVendaHandler(
     IVendaRepository repo, IClienteRepository clienteRepo, IClubeRepository clubeRepo, IUnitOfWork uow)
@@ -55,6 +64,11 @@ public class FinalizarVendaHandler(
         if (cmd.CashbackUsado > 0)
             await ResgatarCashback(venda, cmd.CashbackUsado, ct);
 
+        // Entrega: grava a taxa (fora do fiscal) ANTES dos pagamentos, para o troco e a
+        // validação de "pagamento suficiente" considerarem produtos + taxa.
+        if (cmd.EhEntrega)
+            venda.DefinirEntrega(cmd.TaxaEntrega, cmd.EntregaNome, cmd.EntregaTelefone, cmd.EntregaEndereco);
+
         foreach (var p in cmd.Pagamentos)
         {
             var forma = Enum.Parse<FormaPagamento>(p.Forma);
@@ -69,7 +83,8 @@ public class FinalizarVendaHandler(
 
         // NotaFiscalId preenchido pelo EmitirNFCeHandler após publicação do evento
         return new FinalizarVendaResult(venda.Numero, venda.Total, venda.Troco,
-            venda.NotaFiscalId);
+            venda.NotaFiscalId, EhEntrega: venda.EhEntrega,
+            TaxaEntrega: venda.TaxaEntrega, ValorAReceber: venda.ValorAReceber);
     }
 
     /// <summary>Valida os limites do clube, aplica o cashback como desconto rateado

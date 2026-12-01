@@ -45,6 +45,8 @@
               to="/pdv/vendas" value="/pdv/vendas" color="primary" rounded="lg" class="pl-4" />
             <v-list-item prepend-icon="mdi-cash-lock-open" title="Sessões de Caixa"
               to="/pdv/sessoes" value="/pdv/sessoes" color="primary" rounded="lg" class="pl-4" />
+            <v-list-item prepend-icon="mdi-moped" title="Entregas"
+              to="/pdv/entregas" value="/pdv/entregas" color="primary" rounded="lg" class="pl-4" />
             <v-list-item v-if="!ehAtendente" prepend-icon="mdi-keyboard-return" title="Devoluções"
               to="/pdv/devolucoes" value="/pdv/devolucoes" color="warning" rounded="lg" class="pl-4" />
           </v-list-group>

@@ -22,6 +22,8 @@ const router = createRouter({
       meta: { titulo: 'Sessões de Caixa' } },
     { path: '/pdv/devolucoes', component: () => import('@/modules/pdv/DevolucoesView.vue'),
       meta: { titulo: 'Devoluções de Venda' } },
+    { path: '/pdv/entregas', component: () => import('@/modules/vendas/EntregasView.vue'),
+      meta: { titulo: 'Entregas' } },
 
     // Estoque
     { path: '/estoque', component: () => import('@/modules/estoque/EstoqueView.vue'),
@@ -194,7 +196,7 @@ const router = createRouter({
 
 // Rotas que o perfil "Atendente" pode acessar (o resto é bloqueado por URL também).
 const ROTAS_ATENDENTE = [
-  '/pdv', '/pdv/vendas', '/pdv/sessoes',
+  '/pdv', '/pdv/vendas', '/pdv/sessoes', '/pdv/entregas',
   '/desempenho/meu',
   '/cadastros/clientes',
   '/compras/requisicoes',

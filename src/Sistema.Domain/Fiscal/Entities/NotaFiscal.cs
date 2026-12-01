@@ -162,10 +162,14 @@ public class NotaFiscal : Entity
         DataCancelamento = DateTime.UtcNow;
     }
 
-    public void Inutilizar(string justificativa)
+    /// <summary>Marca o número como inutilizado. Guarda o protocolo de homologação da SEFAZ
+    /// (nProt do retInutNFe) e o XML de retorno, como comprovante fiscal.</summary>
+    public void Inutilizar(string justificativa, string? protocolo = null, string? xmlRetorno = null)
     {
         Status = StatusNF.Inutilizada;
         MotivoRejeicao = justificativa;
+        if (!string.IsNullOrWhiteSpace(protocolo)) Protocolo = protocolo;
+        if (!string.IsNullOrWhiteSpace(xmlRetorno)) XmlRetorno = xmlRetorno;
     }
 
     public void RegistrarCartaCorrecao(string chave) => ChaveCartaCorrecao = chave;

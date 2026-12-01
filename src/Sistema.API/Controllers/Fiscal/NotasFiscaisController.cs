@@ -443,7 +443,7 @@ public class NotasFiscaisController(
                 nf = NotaFiscal.Criar(req.EmpresaId, modelo, req.Serie, num, NaturezaOperacao.VendaProduto);
                 db.NotasFiscais.Add(nf);
             }
-            nf.Inutilizar(just);
+            nf.Inutilizar(just, resultado.Protocolo, resultado.XmlRetorno);
         }
         await db.SaveChangesAsync(ct);
 

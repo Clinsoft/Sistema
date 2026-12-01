@@ -977,8 +977,9 @@
               <v-btn variant="tonal" color="teal" prepend-icon="mdi-content-copy" block @click="copiarPix">
                 {{ pixMetodo === 'Cartao' ? 'Copiar link' : 'Copiar código' }}
               </v-btn>
-              <v-btn variant="tonal" color="success" prepend-icon="mdi-whatsapp" block @click="enviarPixWhatsApp">
-                WhatsApp
+              <v-btn variant="tonal" color="success" prepend-icon="mdi-whatsapp" block
+                :loading="enviandoWhats" @click="enviarPixWhatsApp">
+                WhatsApp da loja
               </v-btn>
             </div>
             <v-chip color="warning" variant="tonal" size="small">
@@ -1583,7 +1584,21 @@ async function copiarPix() {
   catch { notif.aviso('Copie manualmente.') }
 }
 
-function enviarPixWhatsApp() {
+const enviandoWhats = ref(false)
+// Envia pelo WhatsApp OFICIAL da loja (Cloud API). Se falhar (ex.: janela 24h
+// fechada), cai pro WhatsApp manual (abre o app com a mensagem pronta).
+async function enviarPixWhatsApp() {
+  if (!pixVendaId.value) return
+  enviandoWhats.value = true
+  try {
+    await api.post(`/pagamentos/venda/${pixVendaId.value}/enviar-whatsapp`)
+    notif.ok('Enviado pelo WhatsApp da loja!')
+  } catch (e: any) {
+    notif.aviso((e?.response?.data?.mensagem ?? 'Não enviou pela loja.') + ' Abrindo WhatsApp manual…')
+    enviarWhatsAppManual()
+  } finally { enviandoWhats.value = false }
+}
+function enviarWhatsAppManual() {
   const tel = (entregaTelefone.value || '').replace(/\D/g, '')
   const txt = pixMetodo.value === 'Cartao'
     ? `Olá! Pague seu pedido pelo link: ${pixUrl.value}`

@@ -18,9 +18,43 @@ namespace Sistema.API.Controllers.Vendas;
 [Route("api/pagamentos")]
 public class PagamentosController(
     IMediator mediator, SistemaDbContext db, RedeCobrancaService rede,
+    WhatsAppCloudApiService whats,
     Microsoft.Extensions.Configuration.IConfiguration config,
     ILogger<PagamentosController> logger) : ControllerBase
 {
+    /// <summary>Envia o Pix (copia-e-cola) ou o link de cartão da venda para o cliente
+    /// pelo WhatsApp OFICIAL da loja (Cloud API). Exige a janela de 24h aberta (o cliente
+    /// ter mandado mensagem recente); fora dela a Meta recusa texto livre.</summary>
+    [HttpPost("venda/{vendaId:guid}/enviar-whatsapp")]
+    [Authorize]
+    public async Task<IActionResult> EnviarWhatsApp(Guid vendaId, CancellationToken ct)
+    {
+        var venda = await db.Vendas.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vendaId, ct);
+        if (venda is null) return NotFound(new { mensagem = "Venda não encontrada." });
+        if (string.IsNullOrWhiteSpace(venda.EntregaTelefone))
+            return BadRequest(new { mensagem = "Entrega sem telefone do cliente." });
+        if (string.IsNullOrEmpty(venda.CobrancaCopiaCola))
+            return BadRequest(new { mensagem = "Venda sem cobrança para enviar." });
+
+        var cfg = await db.ConfiguracoesWhatsAppMensagem.AsNoTracking()
+                      .FirstOrDefaultAsync(c => c.EmpresaId == venda.EmpresaId && c.LocalEstoqueId == venda.LocalEstoqueId, ct)
+              ?? await db.ConfiguracoesWhatsAppMensagem.AsNoTracking()
+                      .FirstOrDefaultAsync(c => c.EmpresaId == venda.EmpresaId && c.LocalEstoqueId == null, ct);
+        if (cfg?.PhoneNumberId is null || cfg.AccessToken is null)
+            return BadRequest(new { mensagem = "WhatsApp da loja não configurado." });
+
+        var valor = venda.Total + venda.TaxaEntrega;
+        var nome = string.IsNullOrWhiteSpace(venda.EntregaNome) ? "" : $"{venda.EntregaNome}, ";
+        var texto = venda.CobrancaMetodo == "Cartao"
+            ? $"Olá {nome}aqui está o link para pagar seu pedido de R$ {valor:0.00} (cartão ou Pix):\n{venda.CobrancaCopiaCola}"
+            : $"Olá {nome}pague seu pedido de R$ {valor:0.00} via Pix (copia e cola):\n{venda.CobrancaCopiaCola}";
+
+        var (ok, _, erro) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, venda.EntregaTelefone, texto);
+        if (!ok)
+            return StatusCode(502, new { mensagem = $"O WhatsApp da loja não enviou ({erro}). Pode ser a janela de 24h fechada — use 'Copiar' e mande manualmente." });
+        return Ok(new { enviado = true });
+    }
+
     /// <summary>Diz quais cobranças online da Rede estão configuradas (para a UI mostrar as opções).</summary>
     [HttpGet("rede/configurado")]
     [Authorize]

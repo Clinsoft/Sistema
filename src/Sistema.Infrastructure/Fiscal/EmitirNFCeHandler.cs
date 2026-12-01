@@ -209,6 +209,21 @@ public class EmitirNFCeHandler(
             var pagamentos = evt.Pagamentos
                 .Select(p => (TPag: MapearTPag(p.Forma), VPag: p.Valor))
                 .ToList();
+
+            // BLINDAGEM FISCAL: a TAXA DE ENTREGA (não fiscal) pode estar embutida no
+            // pagamento (ex.: entrega paga em dinheiro/Pix = produtos + taxa). O vPag da
+            // NFC-e deve somar o total da NOTA (produtos), senão a SEFAZ rejeita
+            // (vPag ≠ vNF). Reduz o excedente do maior pagamento.
+            var somaPag = pagamentos.Sum(p => p.VPag);
+            if (somaPag > evt.Total + 0.01m && pagamentos.Count > 0)
+            {
+                var excedente = somaPag - evt.Total;
+                var idx = pagamentos
+                    .Select((p, i) => (p.VPag, i))
+                    .OrderByDescending(x => x.VPag).First().i;
+                pagamentos[idx] = (pagamentos[idx].TPag, Math.Max(0m, pagamentos[idx].VPag - excedente));
+                pagamentos = pagamentos.Where(p => p.VPag > 0m).ToList();
+            }
             var xmlAssinado = NFeXmlBuilder.GerarXmlAssinadoComChave(nfce, empresa, config, chave44, pagamentos);
             nfce.RegistrarTransmissao(chave44, xmlAssinado);   // status Transmitindo + guarda o XML assinado
         }

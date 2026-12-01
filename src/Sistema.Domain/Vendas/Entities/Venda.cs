@@ -37,6 +37,26 @@ public class Venda : Entity
     /// <summary>O que o cliente paga = produtos (Total, fiscal) + taxa de entrega (não fiscal).</summary>
     public decimal ValorAReceber => Total + TaxaEntrega;
 
+    // ── Cobrança ONLINE (Pix/cartão via Rede) ────────────────────────────────
+    // A venda fica "aguardando pagamento" até a Rede confirmar (webhook/consulta).
+    public string? CobrancaMetodo { get; private set; }       // "Pix" | "Cartao"
+    public string? CobrancaTid { get; private set; }          // TID da transação na Rede
+    public string? CobrancaCopiaCola { get; private set; }    // Pix copia-e-cola (ou link do cartão)
+    public StatusCobrancaOnline? CobrancaStatus { get; private set; }
+
+    /// <summary>Registra a cobrança online gerada na Rede (venda passa a aguardar pagamento).</summary>
+    public void DefinirCobrancaOnline(string metodo, string tid, string copiaCola)
+    {
+        CobrancaMetodo = metodo;
+        CobrancaTid = tid;
+        CobrancaCopiaCola = copiaCola;
+        CobrancaStatus = StatusCobrancaOnline.AguardandoPagamento;
+    }
+
+    /// <summary>Marca a cobrança online como paga (confirmada pela Rede).</summary>
+    public void ConfirmarPagamentoOnline() => CobrancaStatus = StatusCobrancaOnline.Pago;
+    public void CancelarCobrancaOnline() => CobrancaStatus = StatusCobrancaOnline.Cancelado;
+
     // CPF do consumidor para NFC-e (opcional, informado no PDV)
     public string? CpfCnpjConsumidor { get; private set; }
 
@@ -188,3 +208,6 @@ public enum StatusVenda { EmAberto, Finalizada, Cancelada }
 
 /// <summary>Estado logístico de uma venda de ENTREGA (tele-entrega).</summary>
 public enum StatusEntrega { Pendente, SaiuParaEntrega, Entregue, Cancelada }
+
+/// <summary>Estado de uma cobrança ONLINE (Pix/cartão via Rede).</summary>
+public enum StatusCobrancaOnline { AguardandoPagamento, Pago, Expirado, Cancelado }

@@ -124,6 +124,9 @@ public static class ServiceCollectionExtensions
         // WhatsApp Cloud API
         services.AddHttpClient<Sistema.Infrastructure.Services.WhatsAppCloudApiService>();
 
+        // Rede (e.Rede) — cobrança online Pix/cartão (OAuth 2.0)
+        services.AddHttpClient<Sistema.Infrastructure.Services.RedeCobrancaService>();
+
         // Gemini (Nano Banana 2) — geração de imagens para artes de marketing
         services.AddHttpClient<Sistema.Infrastructure.Services.GeminiImageService>();
 

@@ -47,10 +47,16 @@ public class PagamentosController(
         var nome = string.IsNullOrWhiteSpace(venda.EntregaNome) ? "" : $"{venda.EntregaNome}, ";
         var texto = venda.CobrancaMetodo == "Cartao"
             ? $"Olá {nome}aqui está o link para pagar seu pedido de R$ {valor:0.00} (cartão ou Pix):\n{venda.CobrancaCopiaCola}"
-            : $"Olá {nome}pague seu pedido de R$ {valor:0.00} via Pix (copia e cola):\n{venda.CobrancaCopiaCola}";
+            : $"Olá {nome}pague seu pedido de R$ {valor:0.00} via Pix. O código copia e cola vem na próxima mensagem — é só tocar e segurar para copiar.";
 
         var (ok, _, erro) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, venda.EntregaTelefone, texto);
-        if (ok) return Ok(new { enviado = true, via = "texto" });
+        if (ok)
+        {
+            // Pix: o código vai SOZINHO numa 2ª mensagem, para a cliente copiar com um toque.
+            if (venda.CobrancaMetodo != "Cartao")
+                await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, venda.EntregaTelefone, venda.CobrancaCopiaCola!);
+            return Ok(new { enviado = true, via = "texto" });
+        }
 
         // Fora da janela de 24h a Meta recusa texto livre → usa o template aprovado
         // (UTILITY "link_pagamento_pedido": {{1}}=nome, {{2}}=valor, {{3}}=link/código).

@@ -967,33 +967,32 @@
             <div class="text-body-2 text-medium-emphasis mb-3">
               {{ entregaNome || 'Cliente' }} · <b>R$ {{ fmt(pixValor) }}</b>
             </div>
-            <v-img v-if="pixQrImage" :src="pixQrImage" width="220" height="220" class="mx-auto mb-3" />
-            <div v-else-if="pixCopiaCola || pixUrl" class="mx-auto mb-3" style="max-width:220px">
-              <canvas ref="pixQrCanvas" />
-            </div>
-            <v-textarea :model-value="pixMetodo === 'Cartao' ? pixUrl : pixCopiaCola" readonly rows="2"
-              variant="outlined" density="compact" hide-details class="mb-2" style="font-size:11px" />
-            <div class="d-flex ga-2 mb-3">
-              <v-btn variant="tonal" color="teal" prepend-icon="mdi-content-copy" style="flex:1 1 0;min-width:0" @click="copiarPix">
-                {{ pixMetodo === 'Cartao' ? 'Copiar link' : 'Copiar código' }}
-              </v-btn>
-              <v-btn variant="tonal" color="success" prepend-icon="mdi-whatsapp" style="flex:1 1 0;min-width:0"
-                :loading="enviandoWhats" @click="enviarPixWhatsApp">
-                WhatsApp da loja
-              </v-btn>
-            </div>
-            <v-chip color="warning" variant="tonal" size="small">
+            <v-chip color="warning" variant="tonal" size="small" class="mb-3">
               <v-icon start size="16">mdi-timer-sand</v-icon>Aguardando pagamento…
             </v-chip>
-            <div class="text-caption text-medium-emphasis mt-2">
-              {{ pixMetodo === 'Cartao'
-                ? 'Mande o link no WhatsApp; a cliente paga no cartão pela página da Rede.'
-                : 'Mande o código no WhatsApp. Assim que a cliente pagar, confirma sozinho.' }}
+            <v-img v-if="pixQrImage" :src="pixQrImage" width="180" height="180" class="mx-auto mb-3" />
+            <div v-else-if="pixCopiaCola || pixUrl" class="mx-auto mb-3 pdv-qr-box">
+              <canvas ref="pixQrCanvas" />
             </div>
-            <div class="d-flex ga-2 mt-4">
-              <v-btn variant="text" style="flex:1 1 0;min-width:0" @click="fecharPix">Fechar</v-btn>
-              <v-btn variant="tonal" color="primary" style="flex:1 1 0;min-width:0" :loading="verificandoPix" @click="verificarPixAgora">
-                Já paguei / verificar
+            <v-btn block color="success" size="large" rounded="lg" prepend-icon="mdi-whatsapp"
+              class="mb-2 text-none font-weight-bold" :loading="enviandoWhats" @click="enviarPixWhatsApp">
+              Enviar pelo WhatsApp da loja
+            </v-btn>
+            <div class="pdv-link-box mb-1" @click="copiarPix" title="Clique para copiar">
+              <span class="pdv-link-txt">{{ pixMetodo === 'Cartao' ? pixUrl : pixCopiaCola }}</span>
+              <v-icon size="18" color="teal">mdi-content-copy</v-icon>
+            </div>
+            <div class="text-caption text-medium-emphasis mb-4">
+              {{ pixMetodo === 'Cartao'
+                ? 'Clique no link para copiar. A cliente paga no cartão (ou Pix) pela página da Rede.'
+                : 'Clique no código para copiar. Assim que a cliente pagar, confirma sozinho.' }}
+            </div>
+            <v-divider class="mb-3" />
+            <div class="d-flex ga-2">
+              <v-btn variant="text" class="text-none" style="flex:1 1 0;min-width:0" @click="fecharPix">Fechar</v-btn>
+              <v-btn variant="tonal" color="primary" class="text-none" prepend-icon="mdi-refresh"
+                style="flex:1 1 0;min-width:0" :loading="verificandoPix" @click="verificarPixAgora">
+                Verificar pagamento
               </v-btn>
             </div>
           </template>
@@ -1522,7 +1521,7 @@ async function cobrarPixEntrega() {
     pixDialog.value = true
     await nextTick()
     if (!pixQrImage.value && pixCopiaCola.value && pixQrCanvas.value)
-      await QRCode.toCanvas(pixQrCanvas.value, pixCopiaCola.value, { width: 210, margin: 1 })
+      await QRCode.toCanvas(pixQrCanvas.value, pixCopiaCola.value, { width: 180, margin: 1 })
     iniciarPollingPix()
   } catch (e: any) {
     notif.erro(e?.response?.data?.mensagem ?? 'Falha ao gerar o Pix.')
@@ -1546,7 +1545,7 @@ async function cobrarCartaoEntrega() {
     pixDialog.value = true
     await nextTick()
     if (pixUrl.value && pixQrCanvas.value)
-      await QRCode.toCanvas(pixQrCanvas.value, pixUrl.value, { width: 210, margin: 1 })
+      await QRCode.toCanvas(pixQrCanvas.value, pixUrl.value, { width: 180, margin: 1 })
     iniciarPollingPix()
   } catch (e: any) {
     notif.erro(e?.response?.data?.mensagem ?? 'Falha ao gerar o link de cartão.')
@@ -3695,5 +3694,10 @@ onUnmounted(() => {
 .slide-item-leave-active { transition: all .14s ease; }
 .slide-item-enter-from { opacity: 0; transform: translateX(-8px); }
 .slide-item-leave-to   { opacity: 0; transform: translateX(8px); }
+.pdv-qr-box { max-width: 180px; }
+.pdv-link-box { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px dashed rgba(0,150,136,.5);
+  border-radius: 10px; background: rgba(0,150,136,.06); cursor: pointer; text-align: left; }
+.pdv-link-box:hover { background: rgba(0,150,136,.12); }
+.pdv-link-txt { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
  

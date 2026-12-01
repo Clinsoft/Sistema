@@ -39,6 +39,9 @@ public class NFeTransmissaoService(ILogger<NFeTransmissaoService> logger) : INFe
     // ── Inutilização de numeração (NFeInutilizacao4) SP ─────────────────────────
     private const string UrlInutProducao    = "https://nfe.fazenda.sp.gov.br/ws/nfeinutilizacao4.asmx";
     private const string UrlInutHomologacao = "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeinutilizacao4.asmx";
+    // NFC-e (mod 65) tem host PRÓPRIO também na inutilização (o de NF-e não responde p/ mod 65 → timeout).
+    private const string UrlInutNFCeProducao    = "https://nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx";
+    private const string UrlInutNFCeHomologacao = "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx";
     private const string ActionInut = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4/nfeInutilizacaoNF";
     private const string WsdlNsInut = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4";
 
@@ -145,7 +148,14 @@ public class NFeTransmissaoService(ILogger<NFeTransmissaoService> logger) : INFe
     public async Task<ResultadoTransmissao> InutilizarAsync(
         string inutXmlAssinado, ConfiguracaoFiscal config, CancellationToken ct = default)
     {
-        var url = config.Ambiente == AmbienteFiscal.Producao ? UrlInutProducao : UrlInutHomologacao;
+        var isNFCe = inutXmlAssinado.Contains("<mod>65</mod>");
+        var url = (isNFCe, config.Ambiente) switch
+        {
+            (true,  AmbienteFiscal.Producao) => UrlInutNFCeProducao,
+            (true,  _)                        => UrlInutNFCeHomologacao,
+            (false, AmbienteFiscal.Producao) => UrlInutProducao,
+            (false, _)                        => UrlInutHomologacao
+        };
         try
         {
             var cert = CarregarCertificado(config);

@@ -974,10 +974,10 @@
             <v-textarea :model-value="pixMetodo === 'Cartao' ? pixUrl : pixCopiaCola" readonly rows="2"
               variant="outlined" density="compact" hide-details class="mb-2" style="font-size:11px" />
             <div class="d-flex ga-2 mb-3">
-              <v-btn variant="tonal" color="teal" prepend-icon="mdi-content-copy" block @click="copiarPix">
+              <v-btn variant="tonal" color="teal" prepend-icon="mdi-content-copy" style="flex:1 1 0;min-width:0" @click="copiarPix">
                 {{ pixMetodo === 'Cartao' ? 'Copiar link' : 'Copiar código' }}
               </v-btn>
-              <v-btn variant="tonal" color="success" prepend-icon="mdi-whatsapp" block
+              <v-btn variant="tonal" color="success" prepend-icon="mdi-whatsapp" style="flex:1 1 0;min-width:0"
                 :loading="enviandoWhats" @click="enviarPixWhatsApp">
                 WhatsApp da loja
               </v-btn>
@@ -991,8 +991,8 @@
                 : 'Mande o código no WhatsApp. Assim que a cliente pagar, confirma sozinho.' }}
             </div>
             <div class="d-flex ga-2 mt-4">
-              <v-btn variant="text" block @click="fecharPix">Fechar</v-btn>
-              <v-btn variant="tonal" color="primary" block :loading="verificandoPix" @click="verificarPixAgora">
+              <v-btn variant="text" style="flex:1 1 0;min-width:0" @click="fecharPix">Fechar</v-btn>
+              <v-btn variant="tonal" color="primary" style="flex:1 1 0;min-width:0" :loading="verificandoPix" @click="verificarPixAgora">
                 Já paguei / verificar
               </v-btn>
             </div>

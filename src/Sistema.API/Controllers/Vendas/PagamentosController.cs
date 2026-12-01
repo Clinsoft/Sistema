@@ -21,11 +21,17 @@ public class PagamentosController(
     Microsoft.Extensions.Configuration.IConfiguration config,
     ILogger<PagamentosController> logger) : ControllerBase
 {
-    /// <summary>Diz se a cobrança online da Rede está configurada (para a UI mostrar a opção).</summary>
+    /// <summary>Diz quais cobranças online da Rede estão configuradas (para a UI mostrar as opções).</summary>
     [HttpGet("rede/configurado")]
     [Authorize]
     public IActionResult Configurado() =>
-        Ok(new { configurado = rede.Configurado, ambiente = rede.EhSandbox ? "sandbox" : "producao", metodos = new[] { "Pix" } });
+        Ok(new
+        {
+            pix = rede.Configurado,
+            cartao = rede.LinkConfigurado,
+            configurado = rede.Configurado || rede.LinkConfigurado,
+            ambiente = rede.EhSandbox ? "sandbox" : "producao",
+        });
 
     public record CriarPixRequest(decimal TaxaEntrega = 0, string? EntregaNome = null,
         string? EntregaTelefone = null, string? EntregaEndereco = null, int ExpiraHoras = 24);
@@ -70,29 +76,60 @@ public class PagamentosController(
         }
     }
 
-    /// <summary>Consulta o status do Pix na Rede e, se pago, confirma e finaliza a venda.</summary>
-    [HttpGet("pix/venda/{vendaId:guid}/status")]
+    /// <summary>Cria um Link de Pagamento (cartão de crédito + Pix) de uma venda. A venda
+    /// fica "aguardando pagamento"; retorna a URL do link para enviar à cliente.</summary>
+    [HttpPost("link/venda/{vendaId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> CriarLink(Guid vendaId, [FromBody] CriarPixRequest req, CancellationToken ct)
+    {
+        if (!rede.LinkConfigurado)
+            return BadRequest(new { mensagem = "Link de pagamento (cartão) não configurado no servidor." });
+
+        var venda = await db.Vendas.Include(v => v.Itens).FirstOrDefaultAsync(v => v.Id == vendaId, ct);
+        if (venda is null) return NotFound(new { mensagem = "Venda não encontrada." });
+        if (venda.Status != StatusVenda.EmAberto) return BadRequest(new { mensagem = "Venda não está aberta para cobrança." });
+        if (!venda.Itens.Any()) return BadRequest(new { mensagem = "Venda sem itens." });
+
+        venda.DefinirEntrega(req.TaxaEntrega, req.EntregaNome, req.EntregaTelefone, req.EntregaEndereco);
+        var expira = DateTime.Now.AddHours(Math.Clamp(req.ExpiraHoras, 1, 360));
+        try
+        {
+            var link = await rede.CriarLinkAsync(venda.Numero, venda.ValorAReceber, expira, $"Pedido {venda.Numero}", ct);
+            venda.DefinirCobrancaOnline("Cartao", link.PaymentLinkId, link.Url);
+            await db.SaveChangesAsync(ct);
+            return Ok(new { vendaId, paymentLinkId = link.PaymentLinkId, url = link.Url, valor = venda.ValorAReceber, numero = venda.Numero });
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "[Pagamentos] Falha ao gerar Link da venda {Venda}", vendaId);
+            return StatusCode(502, new { mensagem = $"Falha ao gerar o link na Rede: {ex.Message}" });
+        }
+    }
+
+    /// <summary>Consulta o status da cobrança online (Pix ou Link) e, se paga, confirma e finaliza a venda.</summary>
+    [HttpGet("venda/{vendaId:guid}/status")]
     [Authorize]
     public async Task<IActionResult> Status(Guid vendaId, CancellationToken ct)
     {
         var venda = await db.Vendas.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vendaId, ct);
         if (venda is null) return NotFound(new { mensagem = "Venda não encontrada." });
         if (string.IsNullOrEmpty(venda.CobrancaTid))
-            return BadRequest(new { mensagem = "Venda sem cobrança Pix." });
+            return BadRequest(new { mensagem = "Venda sem cobrança online." });
 
         if (venda.CobrancaStatus == StatusCobrancaOnline.Pago || venda.Status == StatusVenda.Finalizada)
             return Ok(new { pago = true, status = "Pago" });
 
         try
         {
-            var st = await rede.ConsultarStatusAsync(venda.CobrancaTid, ct);
-            var aprovado = string.Equals(st.Status, "Approved", StringComparison.OrdinalIgnoreCase);
-            if (aprovado) await ConfirmarEFinalizarAsync(vendaId, ct);
-            return Ok(new { pago = aprovado, status = aprovado ? "Pago" : st.Status });
+            var st = venda.CobrancaMetodo == "Cartao"
+                ? await rede.ConsultarLinkAsync(venda.CobrancaTid, ct)
+                : await rede.ConsultarPixAsync(venda.CobrancaTid, ct);
+            if (st.Pago) await ConfirmarEFinalizarAsync(vendaId, ct);
+            return Ok(new { pago = st.Pago, status = st.Pago ? "Pago" : st.Status });
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "[Pagamentos] Falha ao consultar Pix da venda {Venda}", vendaId);
+            logger.LogError(ex, "[Pagamentos] Falha ao consultar cobrança da venda {Venda}", vendaId);
             return Ok(new { pago = false, status = "Pending", aviso = "Não foi possível consultar agora." });
         }
     }

@@ -334,7 +334,15 @@
                 variant="outlined" density="compact" hide-details class="mb-2" prepend-inner-icon="mdi-account-outline" />
               <v-text-field v-model="entregaTelefone" placeholder="Telefone / WhatsApp"
                 variant="outlined" density="compact" hide-details class="mb-2" prepend-inner-icon="mdi-phone-outline" />
-              <v-textarea v-model="entregaEndereco" placeholder="Endereço de entrega (rua, nº, bairro, referência)"
+              <v-text-field v-model="entregaCep" placeholder="CEP (digite e buscar)"
+                variant="outlined" density="compact" hide-details class="mb-2" maxlength="9"
+                prepend-inner-icon="mdi-map-search-outline" :loading="buscandoCep"
+                @keyup.enter="buscarCep" @blur="buscarCep">
+                <template #append-inner>
+                  <v-btn size="small" variant="text" color="primary" :loading="buscandoCep" @click="buscarCep">Buscar</v-btn>
+                </template>
+              </v-text-field>
+              <v-textarea ref="inputEndereco" v-model="entregaEndereco" placeholder="Endereço de entrega (rua, nº, bairro, referência)"
                 variant="outlined" density="compact" hide-details rows="2" auto-grow class="mb-2" prepend-inner-icon="mdi-map-marker-outline" />
               <v-text-field v-model.number="taxaEntrega" label="Taxa de entrega" type="number" min="0" prefix="R$"
                 variant="outlined" density="compact" hide-details
@@ -1361,6 +1369,28 @@ const taxaEntrega = ref(0)
 const entregaNome = ref('')
 const entregaTelefone = ref('')
 const entregaEndereco = ref('')
+const entregaCep = ref('')
+const buscandoCep = ref(false)
+const inputEndereco = ref<any>(null)
+let ultimoCepBuscado = ''
+// Busca o endereço pelo CEP (ViaCEP, grátis) e preenche rua/bairro/cidade.
+async function buscarCep() {
+  const cep = (entregaCep.value || '').replace(/\D/g, '')
+  if (cep.length !== 8 || cep === ultimoCepBuscado) return
+  ultimoCepBuscado = cep
+  buscandoCep.value = true
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`)
+    const d = await r.json()
+    if (d.erro) { notif.aviso('CEP não encontrado.'); return }
+    entregaCep.value = `${cep.slice(0, 5)}-${cep.slice(5)}`
+    entregaEndereco.value = `${d.logradouro || ''}${d.bairro ? ' - ' + d.bairro : ''}, ${d.localidade || ''}/${d.uf || ''}`.trim()
+    notif.ok('Endereço preenchido — complete o número.')
+    nextTick(() => inputEndereco.value?.focus?.())
+  } catch {
+    notif.erro('Falha ao buscar o CEP.')
+  } finally { buscandoCep.value = false }
+}
 // O que o cliente paga = produtos (total, fiscal) + taxa de entrega.
 const valorAReceber = computed(() => total.value + (ehEntrega.value ? (taxaEntrega.value || 0) : 0))
 
@@ -2095,6 +2125,7 @@ function novaVenda() {
   ultimaVendaQrCode.value = null; ultimaVendaChave.value = null
   ehEntrega.value = false; taxaEntrega.value = 0
   entregaNome.value = ''; entregaTelefone.value = ''; entregaEndereco.value = ''
+  entregaCep.value = ''; ultimoCepBuscado = ''
   dialogComprovante.value = false
   // Se a venda gerou direito ao sorteio, abre agora o cupom (após fechar o comprovante).
   if (sorteioPendente.value) {

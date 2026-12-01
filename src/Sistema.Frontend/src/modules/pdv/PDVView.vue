@@ -347,10 +347,15 @@
               <v-text-field v-model.number="taxaEntrega" label="Taxa de entrega" type="number" min="0" prefix="R$"
                 variant="outlined" density="compact" hide-details
                 hint="Não entra no cupom fiscal — só no romaneio" persistent-hint />
-              <v-btn v-if="redeConfigurado" block color="teal" class="mt-3" size="large" rounded="lg"
+              <v-btn v-if="redePix" block color="teal" class="mt-3" size="large" rounded="lg"
                 :loading="gerandoPix" :disabled="!itens.length || valorAReceber <= 0" @click="cobrarPixEntrega">
                 <v-icon start>mdi-qrcode</v-icon>
                 Cobrar por Pix (Rede) — R$ {{ fmt(valorAReceber) }}
+              </v-btn>
+              <v-btn v-if="redeCartao" block color="indigo" class="mt-2" size="large" rounded="lg"
+                :loading="gerandoCartao" :disabled="!itens.length || valorAReceber <= 0" @click="cobrarCartaoEntrega">
+                <v-icon start>mdi-credit-card-outline</v-icon>
+                Cobrar por Cartão (link Rede) — R$ {{ fmt(valorAReceber) }}
               </v-btn>
             </div>
           </v-expand-transition>
@@ -958,23 +963,33 @@
       <v-card rounded="xl">
         <v-card-text class="pa-5 text-center">
           <template v-if="pixStatus !== 'pago'">
-            <div class="text-h6 font-weight-bold mb-1">Pix da entrega</div>
+            <div class="text-h6 font-weight-bold mb-1">
+              {{ pixMetodo === 'Cartao' ? 'Link de pagamento (cartão)' : 'Pix da entrega' }}
+            </div>
             <div class="text-body-2 text-medium-emphasis mb-3">
               {{ entregaNome || 'Cliente' }} · <b>R$ {{ fmt(pixValor) }}</b>
             </div>
             <v-img v-if="pixQrImage" :src="pixQrImage" width="220" height="220" class="mx-auto mb-3" />
-            <div v-else-if="pixCopiaCola" class="mx-auto mb-3" style="max-width:220px">
+            <div v-else-if="pixCopiaCola || pixUrl" class="mx-auto mb-3" style="max-width:220px">
               <canvas ref="pixQrCanvas" />
             </div>
-            <v-textarea :model-value="pixCopiaCola" readonly rows="2" variant="outlined" density="compact"
-              hide-details class="mb-2" style="font-size:11px" />
-            <v-btn block variant="tonal" color="teal" prepend-icon="mdi-content-copy" class="mb-3"
-              @click="copiarPix">Copiar código Pix</v-btn>
+            <v-textarea :model-value="pixMetodo === 'Cartao' ? pixUrl : pixCopiaCola" readonly rows="2"
+              variant="outlined" density="compact" hide-details class="mb-2" style="font-size:11px" />
+            <div class="d-flex ga-2 mb-3">
+              <v-btn variant="tonal" color="teal" prepend-icon="mdi-content-copy" block @click="copiarPix">
+                {{ pixMetodo === 'Cartao' ? 'Copiar link' : 'Copiar código' }}
+              </v-btn>
+              <v-btn variant="tonal" color="success" prepend-icon="mdi-whatsapp" block @click="enviarPixWhatsApp">
+                WhatsApp
+              </v-btn>
+            </div>
             <v-chip color="warning" variant="tonal" size="small">
               <v-icon start size="16">mdi-timer-sand</v-icon>Aguardando pagamento…
             </v-chip>
             <div class="text-caption text-medium-emphasis mt-2">
-              Mande o código no WhatsApp. Assim que a cliente pagar, confirma sozinho.
+              {{ pixMetodo === 'Cartao'
+                ? 'Mande o link no WhatsApp; a cliente paga no cartão pela página da Rede.'
+                : 'Mande o código no WhatsApp. Assim que a cliente pagar, confirma sozinho.' }}
             </div>
             <div class="d-flex ga-2 mt-4">
               <v-btn variant="text" block @click="fecharPix">Fechar</v-btn>
@@ -1437,11 +1452,15 @@ async function buscarCep() {
   } finally { buscandoCep.value = false }
 }
 
-// ── Pix (Rede) ────────────────────────────────────────────────────
-const redeConfigurado = ref(false)
+// ── Cobrança online (Rede): Pix + Cartão (link) ───────────────────
+const redePix = ref(false)
+const redeCartao = ref(false)
 const gerandoPix = ref(false)
+const gerandoCartao = ref(false)
 const pixDialog = ref(false)
-const pixCopiaCola = ref('')
+const pixMetodo = ref<'Pix' | 'Cartao'>('Pix')
+const pixCopiaCola = ref('')     // Pix copia-e-cola
+const pixUrl = ref('')           // Cartão: URL do link
 const pixQrImage = ref<string | null>(null)
 const pixVendaId = ref('')
 const pixValor = ref(0)
@@ -1453,8 +1472,9 @@ let pixPollTimer: ReturnType<typeof setInterval> | null = null
 async function carregarRedeConfig() {
   try {
     const r = await api.get('/pagamentos/rede/configurado')
-    redeConfigurado.value = !!r.data?.configurado
-  } catch { redeConfigurado.value = false }
+    redePix.value = !!r.data?.pix
+    redeCartao.value = !!r.data?.cartao
+  } catch { redePix.value = false; redeCartao.value = false }
 }
 
 // Cria a venda (iniciar + itens) e devolve o vendaId — sem finalizar.
@@ -1479,20 +1499,24 @@ async function criarVendaComItens(): Promise<string | null> {
   return vendaId
 }
 
+const dadosEntregaPayload = () => ({
+  taxaEntrega: taxaEntrega.value || 0,
+  entregaNome: entregaNome.value || null,
+  entregaTelefone: entregaTelefone.value || null,
+  entregaEndereco: entregaEndereco.value || null,
+})
+
 async function cobrarPixEntrega() {
   if (gerandoPix.value || !itens.value.length) return
   gerandoPix.value = true
   try {
     const vendaId = await criarVendaComItens()
     if (!vendaId) return
-    const r = await api.post(`/pagamentos/pix/venda/${vendaId}`, {
-      taxaEntrega: taxaEntrega.value || 0,
-      entregaNome: entregaNome.value || null,
-      entregaTelefone: entregaTelefone.value || null,
-      entregaEndereco: entregaEndereco.value || null,
-    })
+    const r = await api.post(`/pagamentos/pix/venda/${vendaId}`, dadosEntregaPayload())
+    pixMetodo.value = 'Pix'
     pixVendaId.value = vendaId
     pixCopiaCola.value = r.data?.copiaCola ?? ''
+    pixUrl.value = ''
     pixQrImage.value = r.data?.qrCodeImage ? `data:image/png;base64,${r.data.qrCodeImage}` : null
     pixValor.value = r.data?.valor ?? valorAReceber.value
     pixStatus.value = 'aguardando'
@@ -1506,6 +1530,30 @@ async function cobrarPixEntrega() {
   } finally { gerandoPix.value = false }
 }
 
+async function cobrarCartaoEntrega() {
+  if (gerandoCartao.value || !itens.value.length) return
+  gerandoCartao.value = true
+  try {
+    const vendaId = await criarVendaComItens()
+    if (!vendaId) return
+    const r = await api.post(`/pagamentos/link/venda/${vendaId}`, dadosEntregaPayload())
+    pixMetodo.value = 'Cartao'
+    pixVendaId.value = vendaId
+    pixUrl.value = r.data?.url ?? ''
+    pixCopiaCola.value = ''
+    pixQrImage.value = null
+    pixValor.value = r.data?.valor ?? valorAReceber.value
+    pixStatus.value = 'aguardando'
+    pixDialog.value = true
+    await nextTick()
+    if (pixUrl.value && pixQrCanvas.value)
+      await QRCode.toCanvas(pixQrCanvas.value, pixUrl.value, { width: 210, margin: 1 })
+    iniciarPollingPix()
+  } catch (e: any) {
+    notif.erro(e?.response?.data?.mensagem ?? 'Falha ao gerar o link de cartão.')
+  } finally { gerandoCartao.value = false }
+}
+
 function iniciarPollingPix() {
   pararPollingPix()
   pixPollTimer = setInterval(() => consultarPix(false), 5000)
@@ -1516,7 +1564,7 @@ async function consultarPix(manual: boolean) {
   if (!pixVendaId.value || pixStatus.value === 'pago') return
   if (manual) verificandoPix.value = true
   try {
-    const r = await api.get(`/pagamentos/pix/venda/${pixVendaId.value}/status`)
+    const r = await api.get(`/pagamentos/venda/${pixVendaId.value}/status`)
     if (r.data?.pago) await onPixPago()
     else if (manual) notif.aviso('Ainda não identificamos o pagamento.')
   } catch { /* silencioso no polling */ }
@@ -1532,15 +1580,25 @@ async function onPixPago() {
 }
 
 async function copiarPix() {
-  try { await navigator.clipboard.writeText(pixCopiaCola.value); notif.ok('Código Pix copiado.') }
-  catch { notif.aviso('Copie manualmente o código.') }
+  const txt = pixMetodo.value === 'Cartao' ? pixUrl.value : pixCopiaCola.value
+  try { await navigator.clipboard.writeText(txt); notif.ok(pixMetodo.value === 'Cartao' ? 'Link copiado.' : 'Código Pix copiado.') }
+  catch { notif.aviso('Copie manualmente.') }
+}
+
+function enviarPixWhatsApp() {
+  const tel = (entregaTelefone.value || '').replace(/\D/g, '')
+  const txt = pixMetodo.value === 'Cartao'
+    ? `Olá! Pague seu pedido pelo link: ${pixUrl.value}`
+    : `Olá! Pague seu pedido R$ ${fmt(pixValor.value)} via Pix (copia e cola):\n${pixCopiaCola.value}`
+  const base = tel.length >= 10 ? `https://wa.me/55${tel}?text=` : `https://wa.me/?text=`
+  window.open(base + encodeURIComponent(txt), '_blank')
 }
 
 function fecharPix() {
   pararPollingPix()
   pixDialog.value = false
   const pago = pixStatus.value === 'pago'
-  pixVendaId.value = ''; pixCopiaCola.value = ''; pixQrImage.value = null
+  pixVendaId.value = ''; pixCopiaCola.value = ''; pixUrl.value = ''; pixQrImage.value = null
   if (pago) novaVenda()
 }
 

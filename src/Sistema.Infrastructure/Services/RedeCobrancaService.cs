@@ -157,7 +157,13 @@ public class RedeCobrancaService(HttpClient http, IConfiguration config)
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (headers is not null) foreach (var h in headers) req.Headers.TryAddWithoutValidation(h.Key, h.Value);
         if (payload is not null)
-            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        {
+            var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            // O simulador (WireMock) da Rede só casa com Content-Type EXATO "application/json"
+            // — com "; charset=utf-8" dá 404 "Request was not matched". Remove o charset.
+            content.Headers.ContentType!.CharSet = null;
+            req.Content = content;
+        }
 
         using var resp = await http.SendAsync(req, ct);
         var body = await resp.Content.ReadAsStringAsync(ct);

@@ -347,6 +347,11 @@
               <v-text-field v-model.number="taxaEntrega" label="Taxa de entrega" type="number" min="0" prefix="R$"
                 variant="outlined" density="compact" hide-details
                 hint="Não entra no cupom fiscal — só no romaneio" persistent-hint />
+              <v-btn v-if="redeConfigurado" block color="teal" class="mt-3" size="large" rounded="lg"
+                :loading="gerandoPix" :disabled="!itens.length || valorAReceber <= 0" @click="cobrarPixEntrega">
+                <v-icon start>mdi-qrcode</v-icon>
+                Cobrar por Pix (Rede) — R$ {{ fmt(valorAReceber) }}
+              </v-btn>
             </div>
           </v-expand-transition>
         </div>
@@ -948,6 +953,46 @@
       </v-card>
     </v-dialog>
 
+    <!-- ══ DIALOG PIX (REDE) ═════════════════════════════════════ -->
+    <v-dialog v-model="pixDialog" max-width="420" persistent>
+      <v-card rounded="xl">
+        <v-card-text class="pa-5 text-center">
+          <template v-if="pixStatus !== 'pago'">
+            <div class="text-h6 font-weight-bold mb-1">Pix da entrega</div>
+            <div class="text-body-2 text-medium-emphasis mb-3">
+              {{ entregaNome || 'Cliente' }} · <b>R$ {{ fmt(pixValor) }}</b>
+            </div>
+            <v-img v-if="pixQrImage" :src="pixQrImage" width="220" height="220" class="mx-auto mb-3" />
+            <div v-else-if="pixCopiaCola" class="mx-auto mb-3" style="max-width:220px">
+              <canvas ref="pixQrCanvas" />
+            </div>
+            <v-textarea :model-value="pixCopiaCola" readonly rows="2" variant="outlined" density="compact"
+              hide-details class="mb-2" style="font-size:11px" />
+            <v-btn block variant="tonal" color="teal" prepend-icon="mdi-content-copy" class="mb-3"
+              @click="copiarPix">Copiar código Pix</v-btn>
+            <v-chip color="warning" variant="tonal" size="small">
+              <v-icon start size="16">mdi-timer-sand</v-icon>Aguardando pagamento…
+            </v-chip>
+            <div class="text-caption text-medium-emphasis mt-2">
+              Mande o código no WhatsApp. Assim que a cliente pagar, confirma sozinho.
+            </div>
+            <div class="d-flex ga-2 mt-4">
+              <v-btn variant="text" block @click="fecharPix">Fechar</v-btn>
+              <v-btn variant="tonal" color="primary" block :loading="verificandoPix" @click="verificarPixAgora">
+                Já paguei / verificar
+              </v-btn>
+            </div>
+          </template>
+          <template v-else>
+            <v-avatar color="success" size="64" class="mb-3"><v-icon size="40" color="white">mdi-check</v-icon></v-avatar>
+            <div class="text-h6 font-weight-bold mb-1">Pagamento confirmado!</div>
+            <div class="text-body-2 text-medium-emphasis mb-4">Entrega liberada e romaneio impresso.</div>
+            <v-btn block color="success" size="large" rounded="lg" @click="fecharPix">Nova venda</v-btn>
+          </template>
+        </v-card-text>
+      </v-card>
+    </v-dialog>
+
     <!-- ══ DIALOG COMPROVANTE ════════════════════════════════════ -->
     <v-dialog v-model="dialogComprovante" max-width="440" persistent>
       <v-card rounded="xl">
@@ -1391,6 +1436,114 @@ async function buscarCep() {
     notif.erro('Falha ao buscar o CEP.')
   } finally { buscandoCep.value = false }
 }
+
+// ── Pix (Rede) ────────────────────────────────────────────────────
+const redeConfigurado = ref(false)
+const gerandoPix = ref(false)
+const pixDialog = ref(false)
+const pixCopiaCola = ref('')
+const pixQrImage = ref<string | null>(null)
+const pixVendaId = ref('')
+const pixValor = ref(0)
+const pixStatus = ref<'aguardando' | 'pago'>('aguardando')
+const verificandoPix = ref(false)
+const pixQrCanvas = ref<HTMLCanvasElement | null>(null)
+let pixPollTimer: ReturnType<typeof setInterval> | null = null
+
+async function carregarRedeConfig() {
+  try {
+    const r = await api.get('/pagamentos/rede/configurado')
+    redeConfigurado.value = !!r.data?.configurado
+  } catch { redeConfigurado.value = false }
+}
+
+// Cria a venda (iniciar + itens) e devolve o vendaId — sem finalizar.
+async function criarVendaComItens(): Promise<string | null> {
+  const localEstoqueId = sessaoAtual.value?.localEstoqueId || localEstoqueIdCaixa.value
+  if (!localEstoqueId) { notif.erro('Nenhum local de estoque no caixa.'); return null }
+  const r = await api.post<{ id: string }>('/vendas/iniciar', {
+    empresaId: auth.empresaId, usuarioId: auth.usuario?.id,
+    vendedorId: colaboradorId.value || auth.usuario?.id,
+    localEstoqueId, clienteId: clienteId.value ?? null,
+  })
+  const vendaId = r.data.id
+  for (let i = 0; i < itens.value.length; i++) {
+    const item = itens.value[i]
+    const descRs = Math.round((item.desconto + (i === promoItemIndex.value ? descontoPromo.value : 0)) * 100) / 100
+    await api.post(`/vendas/${vendaId}/itens`, {
+      produtoId: item.produtoId, quantidade: item.quantidade, precoUnitario: item.precoUnitario,
+      descontoValor: descRs > 0 ? descRs : 0,
+      totalInformado: Math.round((item.total + descRs) * 100) / 100,
+    })
+  }
+  return vendaId
+}
+
+async function cobrarPixEntrega() {
+  if (gerandoPix.value || !itens.value.length) return
+  gerandoPix.value = true
+  try {
+    const vendaId = await criarVendaComItens()
+    if (!vendaId) return
+    const r = await api.post(`/pagamentos/pix/venda/${vendaId}`, {
+      taxaEntrega: taxaEntrega.value || 0,
+      entregaNome: entregaNome.value || null,
+      entregaTelefone: entregaTelefone.value || null,
+      entregaEndereco: entregaEndereco.value || null,
+    })
+    pixVendaId.value = vendaId
+    pixCopiaCola.value = r.data?.copiaCola ?? ''
+    pixQrImage.value = r.data?.qrCodeImage ? `data:image/png;base64,${r.data.qrCodeImage}` : null
+    pixValor.value = r.data?.valor ?? valorAReceber.value
+    pixStatus.value = 'aguardando'
+    pixDialog.value = true
+    await nextTick()
+    if (!pixQrImage.value && pixCopiaCola.value && pixQrCanvas.value)
+      await QRCode.toCanvas(pixQrCanvas.value, pixCopiaCola.value, { width: 210, margin: 1 })
+    iniciarPollingPix()
+  } catch (e: any) {
+    notif.erro(e?.response?.data?.mensagem ?? 'Falha ao gerar o Pix.')
+  } finally { gerandoPix.value = false }
+}
+
+function iniciarPollingPix() {
+  pararPollingPix()
+  pixPollTimer = setInterval(() => consultarPix(false), 5000)
+}
+function pararPollingPix() { if (pixPollTimer) { clearInterval(pixPollTimer); pixPollTimer = null } }
+
+async function consultarPix(manual: boolean) {
+  if (!pixVendaId.value || pixStatus.value === 'pago') return
+  if (manual) verificandoPix.value = true
+  try {
+    const r = await api.get(`/pagamentos/pix/venda/${pixVendaId.value}/status`)
+    if (r.data?.pago) await onPixPago()
+    else if (manual) notif.aviso('Ainda não identificamos o pagamento.')
+  } catch { /* silencioso no polling */ }
+  finally { verificandoPix.value = false }
+}
+async function verificarPixAgora() { await consultarPix(true) }
+
+async function onPixPago() {
+  pararPollingPix()
+  pixStatus.value = 'pago'
+  try { await imprimirRomaneio(pixVendaId.value) } catch { /* segue */ }
+  notif.ok('Pix confirmado! Entrega liberada.')
+}
+
+async function copiarPix() {
+  try { await navigator.clipboard.writeText(pixCopiaCola.value); notif.ok('Código Pix copiado.') }
+  catch { notif.aviso('Copie manualmente o código.') }
+}
+
+function fecharPix() {
+  pararPollingPix()
+  pixDialog.value = false
+  const pago = pixStatus.value === 'pago'
+  pixVendaId.value = ''; pixCopiaCola.value = ''; pixQrImage.value = null
+  if (pago) novaVenda()
+}
+
 // O que o cliente paga = produtos (total, fiscal) + taxa de entrega.
 const valorAReceber = computed(() => total.value + (ehEntrega.value ? (taxaEntrega.value || 0) : 0))
 
@@ -2627,7 +2780,7 @@ onMounted(async () => {
   // A sessão do caixa define a loja; carrega antes das promoções para o
   // filtro por loja funcionar (aviso de sorteio da loja certa).
   await verificarSessaoCaixa()
-  await Promise.all([carregarColaboradores(), carregarPromocoes(), carregarPrecosPromo(), carregarOperadoras()])
+  await Promise.all([carregarColaboradores(), carregarPromocoes(), carregarPrecosPromo(), carregarOperadoras(), carregarRedeConfig()])
   await carregarPedidoWhatsApp()
 })
 
@@ -2667,6 +2820,7 @@ async function carregarOperadoras() {
 onUnmounted(() => {
   clearInterval(clockTimer)
   clearInterval(promoTimer)
+  pararPollingPix()
   document.removeEventListener('keydown', onKeydown, true)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   if (zxingReader) BrowserMultiFormatReader.releaseAllStreams()

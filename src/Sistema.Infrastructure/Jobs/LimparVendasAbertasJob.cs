@@ -23,12 +23,12 @@ public class LimparVendasAbertasJob(SistemaDbContext db, ILogger<LimparVendasAbe
         // Remove filhos primeiro (FK), depois as vendas — tudo pelo mesmo critério.
         await db.Database.ExecuteSqlRawAsync(
             "DELETE pv FROM PagamentosVenda pv JOIN Vendas v ON v.Id = pv.VendaId " +
-            "WHERE v.Status = 'EmAberto' AND v.DataHora < {0}", corte);
+            "WHERE v.Status = 'EmAberto' AND v.DataHora < {0} AND ISNULL(v.CobrancaStatus, -1) <> 0", corte);
         await db.Database.ExecuteSqlRawAsync(
             "DELETE iv FROM ItensVenda iv JOIN Vendas v ON v.Id = iv.VendaId " +
-            "WHERE v.Status = 'EmAberto' AND v.DataHora < {0}", corte);
+            "WHERE v.Status = 'EmAberto' AND v.DataHora < {0} AND ISNULL(v.CobrancaStatus, -1) <> 0", corte);
         var n = await db.Database.ExecuteSqlRawAsync(
-            "DELETE FROM Vendas WHERE Status = 'EmAberto' AND DataHora < {0}", corte);
+            "DELETE FROM Vendas WHERE Status = 'EmAberto' AND DataHora < {0} AND ISNULL(CobrancaStatus, -1) <> 0", corte);
 
         if (n > 0)
             logger.LogInformation("[Vendas] {N} venda(s) em aberto antiga(s) descartada(s).", n);

@@ -19,6 +19,7 @@ namespace Sistema.API.Controllers.Vendas;
 public class PagamentosController(
     IMediator mediator, SistemaDbContext db, RedeCobrancaService rede,
     WhatsAppCloudApiService whats,
+    Sistema.Infrastructure.Jobs.CobrancaOnlineJob cobrancaJob,
     Microsoft.Extensions.Configuration.IConfiguration config,
     ILogger<PagamentosController> logger) : ControllerBase
 {
@@ -235,24 +236,7 @@ public class PagamentosController(
     }
 
     // Confirma o pagamento e finaliza a venda — IDEMPOTENTE (webhook + polling não duplicam).
-    private async Task ConfirmarEFinalizarAsync(Guid vendaId, CancellationToken ct)
-    {
-        var venda = await db.Vendas.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vendaId, ct);
-        if (venda is null) return;
-        if (venda.Status == StatusVenda.Finalizada || venda.CobrancaStatus == StatusCobrancaOnline.Pago)
-            return; // já tratada
-
-        // Finaliza com um pagamento Pix = o que a cliente pagou (produtos + taxa).
-        // A blindagem do EmitirNFCeHandler mantém o vPag da NFC-e = total dos produtos.
-        await mediator.Send(new FinalizarVendaCommand(vendaId,
-            new List<PagamentoDto> { new("Pix", venda.ValorAReceber) }), ct);
-
-        var tracked = await db.Vendas.FirstOrDefaultAsync(v => v.Id == vendaId, ct);
-        if (tracked is not null)
-        {
-            tracked.ConfirmarPagamentoOnline();
-            if (tracked.EntregaStatus is null) tracked.AvancarEntrega(StatusEntrega.Pendente);
-            await db.SaveChangesAsync(ct);
-        }
-    }
+    // Mesma rotina do job (trava atômica no banco — PDV/webhook/job não duplicam).
+    private Task ConfirmarEFinalizarAsync(Guid vendaId, CancellationToken ct)
+        => cobrancaJob.ConfirmarEFinalizarAsync(vendaId, ct);
 }

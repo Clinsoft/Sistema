@@ -82,9 +82,18 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
         var ini = (inicio ?? DateTime.Today).Date;
         var f = (fim ?? DateTime.Today).Date.AddDays(1);
 
+        // Finalizadas + as que aguardam pagamento online (Pix/link) — o PDV pode fechar a
+        // janela da cobrança; a confirmação roda no servidor (CobrancaOnlineJob).
         var q = db.Vendas.AsNoTracking().Where(v => v.EmpresaId == empresaId && v.EhEntrega
-            && v.Status == Domain.Vendas.Entities.StatusVenda.Finalizada
+            && (v.Status == Domain.Vendas.Entities.StatusVenda.Finalizada
+                || (v.Status == Domain.Vendas.Entities.StatusVenda.EmAberto
+                    && v.CobrancaStatus == Domain.Vendas.Entities.StatusCobrancaOnline.AguardandoPagamento))
             && v.DataHora >= ini && v.DataHora < f);
+        if (status == "AguardandoPagamento")
+        {
+            q = q.Where(v => v.Status == Domain.Vendas.Entities.StatusVenda.EmAberto);
+            status = null;
+        }
 
         // Atendente só vê as entregas da própria loja.
         if (User.EhAtendente())
@@ -104,6 +113,10 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
                 v.TaxaEntrega, produtos = v.Total, valorAReceber = v.Total + v.TaxaEntrega,
                 status = v.EntregaStatus != null ? v.EntregaStatus.ToString() : "Pendente",
                 v.LocalEstoqueId,
+                // Pagamento online: aguardando (ainda não pagou) / pago pela Rede / (ambos false = pago no caixa)
+                aguardandoPagamento = v.Status == Domain.Vendas.Entities.StatusVenda.EmAberto,
+                pagoOnline = v.CobrancaStatus == Domain.Vendas.Entities.StatusCobrancaOnline.Pago,
+                v.CobrancaMetodo,
             }).ToListAsync(ct);
         return Ok(lista);
     }

@@ -60,6 +60,10 @@
               <v-icon size="14">mdi-information-outline</v-icon>
               {{ e.cobrancaMetodo === 'Cartao' ? 'Link de cartão' : 'Pix' }} enviado. Assim que a cliente pagar,
               o sistema confirma sozinho e avisa aqui — aí é só imprimir o romaneio e mandar o entregador.
+              <div class="d-flex justify-end mt-2">
+                <v-btn size="small" variant="text" color="error" class="text-none" prepend-icon="mdi-close-circle-outline"
+                  :loading="salvando === e.id" @click="pedirCancelamento(e)">Cancelar cobrança</v-btn>
+              </div>
             </div>
             <div v-else class="d-flex ga-2 mt-3">
               <v-btn v-if="e.status === 'Pendente'" color="primary" variant="tonal" size="small" block
@@ -80,6 +84,25 @@
         </v-card>
       </v-col>
     </v-row>
+
+    <v-dialog v-model="dlgCancelar" max-width="400">
+      <v-card rounded="xl" class="pa-2">
+        <v-card-title class="text-h6">Cancelar cobrança?</v-card-title>
+        <v-card-text v-if="cancelarAlvo">
+          Pedido <b>{{ cancelarAlvo.numero }}</b> — {{ cancelarAlvo.entregaNome || 'Cliente' }} ·
+          R$ {{ fmt(cancelarAlvo.valorAReceber) }}.<br><br>
+          O {{ cancelarAlvo.cobrancaMetodo === 'Cartao' ? 'link' : 'Pix' }} deixa de ser acompanhado e o pedido sai desta tela.
+          Antes de cancelar, o sistema confere na Rede: se a cliente já pagou, a venda é <b>confirmada</b> em vez de cancelada.
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" class="text-none" @click="dlgCancelar = false">Voltar</v-btn>
+          <v-btn color="error" variant="flat" class="text-none" :loading="!!salvando" @click="confirmarCancelamento">
+            Cancelar cobrança
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
@@ -139,6 +162,24 @@ async function carregar(silencioso = false) {
     entregas.value = lista
   } catch { if (!silencioso) entregas.value = [] }
   finally { carregando.value = false }
+}
+
+const dlgCancelar = ref(false)
+const cancelarAlvo = ref<any>(null)
+function pedirCancelamento(e: any) { cancelarAlvo.value = e; dlgCancelar.value = true }
+async function confirmarCancelamento() {
+  const e = cancelarAlvo.value
+  if (!e) return
+  salvando.value = e.id
+  try {
+    const r = await api.post(`/pagamentos/venda/${e.id}/cancelar-cobranca`)
+    if (r.data?.pago) notif.ok(r.data.mensagem)
+    else notif.ok('Cobrança cancelada.')
+    aguardandoAntes.delete(e.id)
+    dlgCancelar.value = false
+    await carregar(true)
+  } catch (err: any) { notif.erro(err?.response?.data?.mensagem ?? 'Falha ao cancelar.') }
+  finally { salvando.value = null }
 }
 
 function tocarAviso() {

@@ -21,6 +21,12 @@ public class PagamentosController(
     Microsoft.Extensions.Configuration.IConfiguration config,
     ILogger<PagamentosController> logger) : ControllerBase
 {
+    /// <summary>Diz se a cobrança online da Rede está configurada (para a UI mostrar a opção).</summary>
+    [HttpGet("rede/configurado")]
+    [Authorize]
+    public IActionResult Configurado() =>
+        Ok(new { configurado = rede.Configurado, ambiente = rede.EhSandbox ? "sandbox" : "producao", metodos = new[] { "Pix" } });
+
     public record CriarPixRequest(decimal TaxaEntrega = 0, string? EntregaNome = null,
         string? EntregaTelefone = null, string? EntregaEndereco = null, int ExpiraHoras = 24);
 

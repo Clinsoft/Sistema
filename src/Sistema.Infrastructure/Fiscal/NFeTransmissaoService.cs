@@ -185,7 +185,7 @@ public class NFeTransmissaoService(ILogger<NFeTransmissaoService> logger) : INFe
             logger.LogInformation("Transmitindo inutilização para SEFAZ: {Url}", url);
             var responseXml = await EnviarSOAPAsync(url, ActionInut, envelope, cert, ct);
             logger.LogInformation("Resposta inutilização SEFAZ: {Response}",
-                responseXml[..Math.Min(600, responseXml.Length)]);
+                responseXml[..Math.Min(2000, responseXml.Length)]);   // inteiro: traz o nProt
 
             return ParsearRespostaInutilizacao(responseXml);
         }

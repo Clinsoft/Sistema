@@ -36,6 +36,9 @@
               <span class="text-caption text-medium-emphasis">Pedido {{ e.numero }} · {{ fmtHora(e.dataHora) }}</span>
             </div>
 
+            <div v-if="e.loja" class="text-caption font-weight-bold text-deep-orange mb-1">
+              <v-icon size="14" color="deep-orange">mdi-store</v-icon> {{ e.loja }}
+            </div>
             <div class="text-body-1 font-weight-bold">{{ e.entregaNome || 'Cliente não informado' }}</div>
             <div v-if="e.entregaTelefone" class="text-body-2">
               <v-icon size="14">mdi-phone-outline</v-icon> {{ e.entregaTelefone }}
@@ -107,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
@@ -147,7 +150,8 @@ async function carregar(silencioso = false) {
   if (!silencioso) carregando.value = true
   try {
     const r = await api.get('/vendas/entregas', {
-      params: { empresaId: auth.empresaId, inicio: dia.value, fim: dia.value, status: statusFiltro.value || undefined },
+      params: { empresaId: auth.empresaId, inicio: dia.value, fim: dia.value, status: statusFiltro.value || undefined,
+                localEstoqueId: auth.lojaAtualId || undefined },
     })
     const lista: any[] = r.data ?? []
     // Quem estava aguardando e agora está pago → aviso + destaque no card.
@@ -226,6 +230,9 @@ async function imprimirRomaneio(id: string) {
     }, 300)
   } catch { notif.erro('Não foi possível gerar o romaneio.') }
 }
+
+// Trocou a loja no topo → recarrega só daquela loja (sem avisos falsos de "pagou").
+watch(() => auth.lojaAtualId, () => { aguardandoAntes = new Set(); carregar() })
 
 onMounted(() => {
   carregar()

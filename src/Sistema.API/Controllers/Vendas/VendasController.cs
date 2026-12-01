@@ -77,6 +77,7 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
     [HttpGet("entregas")]
     public async Task<IActionResult> Entregas([FromQuery] Guid empresaId,
         [FromQuery] DateTime? inicio, [FromQuery] DateTime? fim, [FromQuery] string? status,
+        [FromQuery] Guid? localEstoqueId = null,
         CancellationToken ct = default)
     {
         var ini = (inicio ?? DateTime.Today).Date;
@@ -101,6 +102,9 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
             var loja = User.LojaClaim() ?? Guid.Empty;
             q = q.Where(v => v.LocalEstoqueId == loja);
         }
+        // Gestor: segue a loja escolhida no topo (sem loja = todas).
+        else if (localEstoqueId is { } lojaSel && lojaSel != Guid.Empty)
+            q = q.Where(v => v.LocalEstoqueId == lojaSel);
         if (!string.IsNullOrWhiteSpace(status) &&
             Enum.TryParse<Domain.Vendas.Entities.StatusEntrega>(status, out var st))
             q = q.Where(v => v.EntregaStatus == st);
@@ -113,6 +117,7 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
                 v.TaxaEntrega, produtos = v.Total, valorAReceber = v.Total + v.TaxaEntrega,
                 status = v.EntregaStatus != null ? v.EntregaStatus.ToString() : "Pendente",
                 v.LocalEstoqueId,
+                loja = db.LocaisEstoque.Where(l => l.Id == v.LocalEstoqueId).Select(l => l.Nome).FirstOrDefault(),
                 // Pagamento online: aguardando (ainda não pagou) / pago pela Rede / (ambos false = pago no caixa)
                 aguardandoPagamento = v.Status == Domain.Vendas.Entities.StatusVenda.EmAberto,
                 pagoOnline = v.CobrancaStatus == Domain.Vendas.Entities.StatusCobrancaOnline.Pago,

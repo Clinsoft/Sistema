@@ -317,14 +317,19 @@
           </div>
         </div>
 
-        <!-- Entrega (tele-entrega) -->
+        <!-- Entrega (tele-entrega) — botão de destaque -->
         <div class="pdv-pag-section">
-          <div class="pdv-pag-label d-flex align-center justify-space-between">
-            <span><v-icon size="14" class="mr-1">mdi-moped</v-icon>Entrega</span>
-            <v-switch v-model="ehEntrega" color="#2563eb" density="compact" hide-details inset />
-          </div>
+          <button class="pdv-entrega-btn" :class="{ 'pdv-entrega-btn--on': ehEntrega }"
+            @click="ehEntrega = !ehEntrega">
+            <v-icon :icon="ehEntrega ? 'mdi-moped' : 'mdi-moped-outline'" size="26" />
+            <div class="pdv-entrega-btn-txt">
+              <span class="pdv-entrega-btn-titulo">{{ ehEntrega ? 'ENTREGA ATIVA' : 'ENTREGA' }}</span>
+              <span class="pdv-entrega-btn-sub">{{ ehEntrega ? 'pedido de tele-entrega' : 'clique se for entrega' }}</span>
+            </div>
+            <v-icon size="22">{{ ehEntrega ? 'mdi-check-circle' : 'mdi-plus-circle-outline' }}</v-icon>
+          </button>
           <v-expand-transition>
-            <div v-if="ehEntrega">
+            <div v-if="ehEntrega" class="pdv-entrega-box">
               <v-text-field v-model="entregaNome" placeholder="Nome do cliente"
                 variant="outlined" density="compact" hide-details class="mb-2" prepend-inner-icon="mdi-account-outline" />
               <v-text-field v-model="entregaTelefone" placeholder="Telefone / WhatsApp"
@@ -2956,6 +2961,27 @@ onUnmounted(() => {
   background: rgba(255,255,255,.25);
   color: rgba(255,255,255,.8);
 }
+
+/* Botão de ENTREGA — destaque colorido (laranja quando off, azul quando on) */
+.pdv-entrega-btn {
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 14px; border-radius: 14px;
+  border: 2px dashed #f59e0b;
+  background: linear-gradient(135deg, #fff7ed, #ffedd5);
+  color: #b45309; cursor: pointer; font-weight: 700;
+  transition: all .15s ease;
+}
+.pdv-entrega-btn:hover { transform: translateY(-1px); filter: brightness(.98); }
+.pdv-entrega-btn-txt { display: flex; flex-direction: column; align-items: flex-start; flex: 1; line-height: 1.12; }
+.pdv-entrega-btn-titulo { font-size: 15px; font-weight: 800; letter-spacing: .02em; }
+.pdv-entrega-btn-sub { font-size: 11px; font-weight: 500; opacity: .85; }
+.pdv-entrega-btn--on {
+  border-style: solid; border-color: #1d4ed8;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #fff; box-shadow: 0 4px 14px rgba(37,99,235,.35);
+}
+.pdv-entrega-box { margin-top: 10px; }
 
 .pdv-pag-forma-label {
   font-size: 12px; color: #64748b;

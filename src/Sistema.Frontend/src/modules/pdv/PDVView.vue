@@ -347,15 +347,13 @@
               <v-text-field v-model.number="taxaEntrega" label="Taxa de entrega" type="number" min="0" prefix="R$"
                 variant="outlined" density="compact" hide-details
                 hint="Não entra no cupom fiscal — só no romaneio" persistent-hint />
-              <v-btn v-if="redePix" block color="teal" class="mt-3" size="large" rounded="lg"
+              <v-btn v-if="redePix" block color="teal" class="mt-3 text-none pdv-cobrar-btn" rounded="lg"
                 :loading="gerandoPix" :disabled="!itens.length || valorAReceber <= 0" @click="cobrarPixEntrega">
-                <v-icon start>mdi-qrcode</v-icon>
-                Cobrar por Pix (Rede) — R$ {{ fmt(valorAReceber) }}
+                <v-icon start size="20">mdi-qrcode</v-icon>Cobrar por Pix
               </v-btn>
-              <v-btn v-if="redeCartao" block color="indigo" class="mt-2" size="large" rounded="lg"
+              <v-btn v-if="redeCartao" block color="indigo" class="mt-2 text-none pdv-cobrar-btn" rounded="lg"
                 :loading="gerandoCartao" :disabled="!itens.length || valorAReceber <= 0" @click="cobrarCartaoEntrega">
-                <v-icon start>mdi-credit-card-outline</v-icon>
-                Cobrar por Cartão (link Rede) — R$ {{ fmt(valorAReceber) }}
+                <v-icon start size="20">mdi-credit-card-outline</v-icon>Cobrar por Cartão
               </v-btn>
             </div>
           </v-expand-transition>
@@ -3254,6 +3252,15 @@ onUnmounted(() => {
   color: #fff; box-shadow: 0 4px 14px rgba(37,99,235,.35);
 }
 .pdv-entrega-box { margin-top: 10px; }
+.pdv-cobrar-btn {
+  white-space: normal;
+  height: auto !important;
+  min-height: 46px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.pdv-cobrar-btn :deep(.v-btn__content) { white-space: normal; }
 
 .pdv-pag-forma-label {
   font-size: 12px; color: #64748b;

@@ -985,11 +985,12 @@
             <div class="text-caption text-medium-emphasis mb-4">
               {{ pixMetodo === 'Cartao'
                 ? 'Clique no link para copiar. A cliente paga no cartão (ou Pix) pela página da Rede.'
-                : 'Clique no código para copiar. Assim que a cliente pagar, confirma sozinho.' }}
+                : 'Clique no código para copiar.' }}
+              Pode fechar: quando pagar, o sistema confirma sozinho e avisa em <b>Entregas</b>.
             </div>
             <v-divider class="mb-3" />
             <div class="d-flex ga-2">
-              <v-btn variant="text" class="text-none" style="flex:1 1 0;min-width:0" @click="fecharPix">Fechar</v-btn>
+              <v-btn variant="text" class="text-none" style="flex:1 1 0;min-width:0" @click="fecharPix">Fechar e aguardar</v-btn>
               <v-btn variant="tonal" color="primary" class="text-none" prepend-icon="mdi-refresh"
                 style="flex:1 1 0;min-width:0" :loading="verificandoPix" @click="verificarPixAgora">
                 Verificar pagamento
@@ -1610,8 +1611,15 @@ function fecharPix() {
   pararPollingPix()
   pixDialog.value = false
   const pago = pixStatus.value === 'pago'
+  const tinhaCobranca = !!pixVendaId.value
   pixVendaId.value = ''; pixCopiaCola.value = ''; pixUrl.value = ''; pixQrImage.value = null
   if (pago) novaVenda()
+  else if (tinhaCobranca) {
+    // A cobrança segue aberta: o servidor confirma sozinho quando a cliente pagar.
+    // Libera o caixa p/ a próxima venda; o acompanhamento fica em Caixa → Entregas.
+    novaVenda()
+    notif.ok('Cobrança enviada. Quando a cliente pagar, aparece em Caixa → Entregas.')
+  }
 }
 
 // O que o cliente paga = produtos (total, fiscal) + taxa de entrega.

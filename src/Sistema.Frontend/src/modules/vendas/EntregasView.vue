@@ -8,10 +8,10 @@
       <v-spacer />
       <v-select v-model="statusFiltro" :items="statusOpcoes" item-title="label" item-value="valor"
         label="Status" variant="outlined" density="compact" hide-details style="max-width:200px"
-        @update:model-value="carregar" />
+        @update:model-value="() => carregar()" />
       <v-text-field v-model="dia" type="date" label="Dia" variant="outlined" density="compact"
-        hide-details style="max-width:170px" @update:model-value="carregar" />
-      <v-btn icon="mdi-refresh" variant="tonal" :loading="carregando" @click="carregar" />
+        hide-details style="max-width:170px" @update:model-value="() => carregar()" />
+      <v-btn icon="mdi-refresh" variant="tonal" :loading="carregando" @click="() => carregar()" />
     </div>
 
     <v-alert v-if="!carregando && entregas.length === 0" type="info" variant="tonal" rounded="xl">
@@ -20,10 +20,18 @@
 
     <v-row dense>
       <v-col v-for="e in entregas" :key="e.id" cols="12" md="6" lg="4">
-        <v-card rounded="xl" elevation="1" class="h-100">
+        <v-card rounded="xl" elevation="1" class="h-100" :class="{ 'ent-recem-pago': recemPagos.has(e.id) }">
           <v-card-text class="pa-4">
-            <div class="d-flex align-center mb-2">
-              <v-chip :color="corStatus(e.status)" size="small" variant="tonal" label>{{ labelStatus(e.status) }}</v-chip>
+            <div class="d-flex align-center mb-2 ga-1">
+              <v-chip v-if="e.aguardandoPagamento" color="orange-darken-2" size="small" variant="tonal" label>
+                <v-icon start size="14">mdi-timer-sand</v-icon>Aguardando pagamento
+              </v-chip>
+              <template v-else>
+                <v-chip :color="corStatus(e.status)" size="small" variant="tonal" label>{{ labelStatus(e.status) }}</v-chip>
+                <v-chip v-if="e.pagoOnline" color="success" size="small" variant="flat" label>
+                  <v-icon start size="14">mdi-check-decagram</v-icon>Pago {{ e.cobrancaMetodo === 'Cartao' ? 'no link' : 'no Pix' }}
+                </v-chip>
+              </template>
               <v-spacer />
               <span class="text-caption text-medium-emphasis">Pedido {{ e.numero }} · {{ fmtHora(e.dataHora) }}</span>
             </div>
@@ -48,7 +56,12 @@
               <span>Total a receber</span><span class="text-success">R$ {{ fmt(e.valorAReceber) }}</span>
             </div>
 
-            <div class="d-flex ga-2 mt-3">
+            <div v-if="e.aguardandoPagamento" class="text-caption text-medium-emphasis mt-3">
+              <v-icon size="14">mdi-information-outline</v-icon>
+              {{ e.cobrancaMetodo === 'Cartao' ? 'Link de cartão' : 'Pix' }} enviado. Assim que a cliente pagar,
+              o sistema confirma sozinho e avisa aqui — aí é só imprimir o romaneio e mandar o entregador.
+            </div>
+            <div v-else class="d-flex ga-2 mt-3">
               <v-btn v-if="e.status === 'Pendente'" color="primary" variant="tonal" size="small" block
                 :loading="salvando === e.id" @click="avancar(e, 'SaiuParaEntrega')">
                 <v-icon start>mdi-moped</v-icon>Saiu para entrega
@@ -71,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
@@ -82,10 +95,13 @@ const notif = useNotifStore()
 const entregas = ref<any[]>([])
 const carregando = ref(false)
 const salvando = ref<string | null>(null)
-const dia = ref(new Date().toISOString().slice(0, 10))
+// Data LOCAL (toISOString é UTC: depois das 21h já viraria o dia seguinte).
+const hojeLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const dia = ref(hojeLocal())
 const statusFiltro = ref<string | null>(null)
 const statusOpcoes = [
   { label: 'Todas', valor: null },
+  { label: 'Aguardando pagamento', valor: 'AguardandoPagamento' },
   { label: 'Pendentes', valor: 'Pendente' },
   { label: 'Saiu para entrega', valor: 'SaiuParaEntrega' },
   { label: 'Entregues', valor: 'Entregue' },
@@ -100,16 +116,46 @@ const zap = (tel?: string) => {
   return d.length >= 10 ? `https://wa.me/55${d}` : ''
 }
 
-async function carregar() {
-  carregando.value = true
+// Pedidos que estavam "aguardando pagamento" na última leitura — para avisar quando pagarem.
+let aguardandoAntes = new Set<string>()
+const recemPagos = ref(new Set<string>())
+
+async function carregar(silencioso = false) {
+  if (!silencioso) carregando.value = true
   try {
     const r = await api.get('/vendas/entregas', {
       params: { empresaId: auth.empresaId, inicio: dia.value, fim: dia.value, status: statusFiltro.value || undefined },
     })
-    entregas.value = r.data ?? []
-  } catch { entregas.value = [] }
+    const lista: any[] = r.data ?? []
+    // Quem estava aguardando e agora está pago → aviso + destaque no card.
+    for (const e of lista) {
+      if (aguardandoAntes.has(e.id) && !e.aguardandoPagamento && e.pagoOnline) {
+        notif.ok(`💰 ${e.entregaNome || 'Cliente'} pagou o pedido ${e.numero} (R$ ${fmt(e.valorAReceber)}) — imprima o romaneio!`)
+        tocarAviso()
+        recemPagos.value.add(e.id)
+      }
+    }
+    aguardandoAntes = new Set(lista.filter(e => e.aguardandoPagamento).map(e => e.id))
+    entregas.value = lista
+  } catch { if (!silencioso) entregas.value = [] }
   finally { carregando.value = false }
 }
+
+function tocarAviso() {
+  try {
+    const ctx = new AudioContext()
+    ;[0, 0.18].forEach(t => {
+      const o = ctx.createOscillator(); const g = ctx.createGain()
+      o.frequency.value = 880; g.gain.value = 0.15
+      o.connect(g); g.connect(ctx.destination)
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.12)
+    })
+  } catch { /* navegador sem áudio */ }
+}
+
+// Atualiza sozinho a cada 20s (o job do servidor confirma os pagamentos a cada minuto).
+let timer: ReturnType<typeof setInterval> | null = null
+onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
 async function avancar(e: any, status: string) {
   salvando.value = e.id
@@ -140,5 +186,12 @@ async function imprimirRomaneio(id: string) {
   } catch { notif.erro('Não foi possível gerar o romaneio.') }
 }
 
-onMounted(carregar)
+onMounted(() => {
+  carregar()
+  timer = setInterval(() => carregar(true), 20000)
+})
 </script>
+
+<style scoped>
+.ent-recem-pago { box-shadow: 0 0 0 3px rgb(var(--v-theme-success)) !important; }
+</style>

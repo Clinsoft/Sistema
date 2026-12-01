@@ -56,6 +56,7 @@ public class Venda : Entity
     /// <summary>Marca a cobrança online como paga (confirmada pela Rede).</summary>
     public void ConfirmarPagamentoOnline() => CobrancaStatus = StatusCobrancaOnline.Pago;
     public void CancelarCobrancaOnline() => CobrancaStatus = StatusCobrancaOnline.Cancelado;
+    public void ExpirarCobrancaOnline() => CobrancaStatus = StatusCobrancaOnline.Expirado;
 
     // CPF do consumidor para NFC-e (opcional, informado no PDV)
     public string? CpfCnpjConsumidor { get; private set; }

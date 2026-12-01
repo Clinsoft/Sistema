@@ -275,6 +275,11 @@ RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.FechamentoCaixaJob>(
     job => job.ExecutarAsync(),
     "0 3 * * *", optsBR);   // 03:00 BRT — fecha caixas deixados abertos de dias anteriores
 
+RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.CobrancaOnlineJob>(
+    "cobranca-online-confirmar",
+    job => job.ExecutarAsync(),
+    "* * * * *", optsBR);   // a cada minuto — confirma Pix/link pagos mesmo com o PDV fechado
+
 app.MapControllers();
 
 app.Run();

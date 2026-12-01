@@ -160,6 +160,7 @@ public static class ServiceCollectionExtensions
             c.Timeout = TimeSpan.FromSeconds(25));
         services.AddScoped<Sistema.Infrastructure.Jobs.WhatsAppDisparoJob>();
         services.AddScoped<Sistema.Infrastructure.Jobs.WhatsAppSlaJob>();
+        services.AddScoped<Sistema.Infrastructure.Jobs.CobrancaOnlineJob>();
         services.AddScoped<Sistema.Infrastructure.Jobs.FechamentoCaixaJob>();
         services.AddScoped<Sistema.Infrastructure.Jobs.CategoriaProdutoJob>();
         services.AddScoped<Sistema.Infrastructure.Jobs.ResumoDiarioJob>();

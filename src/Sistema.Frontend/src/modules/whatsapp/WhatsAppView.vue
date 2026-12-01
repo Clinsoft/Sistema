@@ -201,6 +201,10 @@
                 :color="proximoStatusPedido(item) ? 'primary' : undefined"
                 @click="avancarStatus(item)">{{ rotuloAvancar(item) }}</v-btn>
               <v-btn v-if="item.status !== 'Cancelado' && item.status !== 'Entregue'"
+                size="small" color="indigo" prepend-icon="mdi-point-of-sale"
+                title="Carrega os itens no PDV como entrega, para conferir e finalizar"
+                @click="enviarParaPdv(item)">PDV</v-btn>
+              <v-btn v-if="item.status !== 'Cancelado' && item.status !== 'Entregue'"
                 size="small" icon="mdi-close-circle-outline" color="error"
                 title="Cancelar pedido" @click="cancelarPedido(item)" />
               <v-btn size="small" icon="mdi-whatsapp" color="success" @click="responderWhatsApp(item)" />
@@ -793,11 +797,13 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import ClientesSumidosView from '@/modules/relatorios/ClientesSumidosView.vue'
 import { rotuloStatus } from '@/utils/status'
 import api from '@/composables/useApi'
+import { useRouter } from 'vue-router'
 import { useNotifStore } from '@/stores/notif'
 import { useAuthStore } from '@/stores/auth'
 
 const notif = useNotifStore()
 const auth = useAuthStore()
+const router = useRouter()
 // Atendente vê apenas Conversas e Pedidos; o resto (config/templates) é do gestor.
 const ehAtendente = computed(() => auth.usuario?.role === 'Atendente')
 
@@ -1245,6 +1251,17 @@ async function cancelarPedido(pedido: any) {
     notif.ok(`Pedido ${pedido.numero ?? ''} cancelado.`)
   } catch {
     notif.erro('Erro ao cancelar o pedido.')
+  }
+}
+
+// Envia o pedido do WhatsApp para o PDV como ENTREGA (conferir e finalizar).
+async function enviarParaPdv(pedido: any) {
+  try {
+    if (pedido.status === 'Novo')
+      await api.patch(`/whatsapp/pedidos/${pedido.id}/status`, { status: 'EmSeparacao' }).catch(() => {})
+    router.push({ path: '/pdv', query: { pedidoWa: pedido.id } })
+  } catch {
+    notif.erro('Não foi possível enviar o pedido para o PDV.')
   }
 }
 

@@ -1090,6 +1090,7 @@
 <script setup lang="ts">
 // PDV — layout profissional v2
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
@@ -2596,7 +2597,35 @@ onMounted(async () => {
   // filtro por loja funcionar (aviso de sorteio da loja certa).
   await verificarSessaoCaixa()
   await Promise.all([carregarColaboradores(), carregarPromocoes(), carregarPrecosPromo(), carregarOperadoras()])
+  await carregarPedidoWhatsApp()
 })
+
+const route = useRoute()
+const router = useRouter()
+// Carrega um pedido do WhatsApp no PDV (como entrega) para conferir e finalizar.
+async function carregarPedidoWhatsApp() {
+  const pedidoId = route.query.pedidoWa as string | undefined
+  if (!pedidoId) return
+  try {
+    const { data: d } = await api.get(`/whatsapp/pedidos/${pedidoId}/para-pdv`)
+    itens.value = (d.itens ?? []).map((i: any) => ({
+      produtoId: i.produtoId, descricao: i.descricao, codigo: i.codigo || '',
+      precoUnitario: i.precoUnitario, quantidade: i.quantidade,
+      total: Math.round(i.precoUnitario * i.quantidade * 100) / 100,
+      unidade: i.unidade || 'UN', desconto: 0, porPeso: !!i.porPeso,
+    }))
+    ehEntrega.value = d.tipoEntrega === 'Entrega' || !!d.enderecoEntrega
+    entregaNome.value = d.nomeCliente || ''
+    entregaTelefone.value = d.telefoneCliente || ''
+    entregaEndereco.value = d.enderecoEntrega || ''
+    notif.ok('Pedido do WhatsApp carregado — confira os itens e a taxa, depois finalize.')
+  } catch (e: any) {
+    notif.erro(e?.response?.data?.mensagem ?? 'Não foi possível carregar o pedido do WhatsApp.')
+  } finally {
+    // Limpa o parâmetro para um refresh não recarregar o pedido por cima.
+    if (route.query.pedidoWa) router.replace({ path: '/pdv' }).catch(() => {})
+  }
+}
 
 async function carregarOperadoras() {
   try {

@@ -49,6 +49,52 @@ public class PedidosWhatsAppController(SistemaDbContext db, IUnitOfWork uow) : C
         }));
     }
 
+    /// <summary>Dados do pedido para carregar no PDV como ENTREGA (conferir e finalizar):
+    /// itens com produtoId/código/unidade + nome/telefone/endereço do cliente.</summary>
+    [HttpGet("{id:guid}/para-pdv")]
+    public async Task<IActionResult> ParaPdv(Guid id, CancellationToken ct)
+    {
+        var pedido = await db.PedidosWhatsApp.AsNoTracking().Include(p => p.Itens)
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (pedido is null) return NotFound(new { mensagem = "Pedido não encontrado." });
+        if (pedido.Status == StatusPedidoWhatsApp.Cancelado)
+            return BadRequest(new { mensagem = "Pedido cancelado não pode ir para o PDV." });
+
+        var prodIds = pedido.Itens.Select(i => i.ProdutoId).Distinct().ToList();
+        var prods = await (
+            from p in db.Produtos.AsNoTracking()
+            where prodIds.Contains(p.Id)
+            join u in db.UnidadesMedida.AsNoTracking() on p.UnidadeMedidaId equals u.Id into uj
+            from u in uj.DefaultIfEmpty()
+            select new { p.Id, p.Codigo, p.VendidoFracionado, p.ProdutoBalanca, Sigla = u != null ? u.Sigla : "UN" }
+        ).ToDictionaryAsync(x => x.Id, ct);
+
+        return Ok(new
+        {
+            pedido.Id,
+            pedido.NomeCliente,
+            pedido.TelefoneCliente,
+            pedido.EnderecoEntrega,
+            tipoEntrega = pedido.TipoEntrega.ToString(),
+            pedido.LocalEstoqueId,
+            pedido.ClienteId,
+            itens = pedido.Itens.Select(i =>
+            {
+                var pr = prods.GetValueOrDefault(i.ProdutoId);
+                return new
+                {
+                    produtoId = i.ProdutoId,
+                    descricao = i.Descricao,
+                    quantidade = i.Quantidade,
+                    precoUnitario = i.PrecoUnitario,
+                    codigo = pr?.Codigo ?? "",
+                    unidade = pr?.Sigla ?? "UN",
+                    porPeso = pr != null && (pr.VendidoFracionado || pr.ProdutoBalanca),
+                };
+            }),
+        });
+    }
+
     /// <summary>Avança/atualiza o status do pedido (Novo → EmSeparacao → Enviado → Entregue).</summary>
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> AtualizarStatus(Guid id,

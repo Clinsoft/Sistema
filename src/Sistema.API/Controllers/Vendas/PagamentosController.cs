@@ -207,6 +207,48 @@ public class PagamentosController(
         }
     }
 
+    /// <summary>Cancela a cobrança online que ainda aguarda pagamento (cliente desistiu / gerada errado).
+    /// Antes confere na Rede: se já estiver paga, CONFIRMA em vez de cancelar (não perde venda paga).</summary>
+    [HttpPost("venda/{vendaId:guid}/cancelar-cobranca")]
+    [Authorize]
+    public async Task<IActionResult> CancelarCobranca(Guid vendaId, CancellationToken ct)
+    {
+        var venda = await db.Vendas.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vendaId, ct);
+        if (venda is null) return NotFound(new { mensagem = "Venda não encontrada." });
+        if (venda.Status != StatusVenda.EmAberto || venda.CobrancaStatus != StatusCobrancaOnline.AguardandoPagamento)
+            return BadRequest(new { mensagem = "Essa cobrança não está mais aguardando pagamento." });
+
+        if (!string.IsNullOrEmpty(venda.CobrancaTid))
+        {
+            try
+            {
+                var st = venda.CobrancaMetodo == "Cartao"
+                    ? await rede.ConsultarLinkAsync(venda.CobrancaTid, ct)
+                    : await rede.ConsultarPixAsync(venda.CobrancaTid, ct);
+                if (st.Pago)
+                {
+                    await ConfirmarEFinalizarAsync(vendaId, ct);
+                    return Ok(new { cancelada = false, pago = true,
+                        mensagem = "A cliente JÁ PAGOU — a venda foi confirmada em vez de cancelada." });
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "[Pagamentos] Não consultou a Rede antes de cancelar {Venda}", vendaId);
+                return StatusCode(502, new { mensagem = "Não consegui confirmar com a Rede se já foi pago. Tente de novo em instantes." });
+            }
+        }
+
+        // Atômico: só cancela se continuar Aguardando (o job pode ter confirmado nesse meio-tempo).
+        var n = await db.Database.ExecuteSqlRawAsync(
+            "UPDATE Vendas SET CobrancaStatus = 3 WHERE Id = {0} AND CobrancaStatus = 0 AND Status = 'EmAberto'",
+            new object[] { vendaId }, ct);
+        if (n != 1) return Ok(new { cancelada = false, pago = true, mensagem = "A cobrança acabou de ser paga — venda confirmada." });
+
+        logger.LogInformation("[Pagamentos] Cobrança da venda {Numero} cancelada por {User}.", venda.Numero, User.Identity?.Name);
+        return Ok(new { cancelada = true, mensagem = "Cobrança cancelada." });
+    }
+
     public record RedeWebhook(string? id, string? merchantId, List<string>? events, WebhookData? data);
     public record WebhookData(string? txid, string? id, string? endToEndId);
 

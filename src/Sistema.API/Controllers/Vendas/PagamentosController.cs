@@ -49,12 +49,29 @@ public class PagamentosController(
             ? $"Olá {nome}aqui está o link para pagar seu pedido de R$ {valor:0.00} (cartão ou Pix):\n{venda.CobrancaCopiaCola}"
             : $"Olá {nome}pague seu pedido de R$ {valor:0.00} via Pix. O código copia e cola vem na próxima mensagem — é só tocar e segurar para copiar.";
 
-        var (ok, _, erro) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, venda.EntregaTelefone, texto);
+        // Telefone no MESMO formato da caixa de entrada (55 + DDD + número), senão abre conversa duplicada.
+        var fone = new string(venda.EntregaTelefone.Where(char.IsDigit).ToArray());
+        if (!fone.StartsWith("55") && fone.Length is 10 or 11) fone = "55" + fone;
+        var nomeContato = string.IsNullOrWhiteSpace(venda.EntregaNome) ? null : venda.EntregaNome;
+
+        // Grava o que foi enviado na conversa da loja (inbox), igual ao chat.
+        async Task RegistrarNaConversa(string conteudo, string? wamId)
+        {
+            db.MensagensWhatsApp.Add(Sistema.Domain.WhatsApp.Entities.MensagemWhatsApp.Enviar(
+                venda.EmpresaId, fone, nomeContato, conteudo, wamId, localEstoqueId: cfg.LocalEstoqueId));
+            await db.SaveChangesAsync(ct);
+        }
+
+        var (ok, wam1, erro) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, fone, texto);
         if (ok)
         {
+            await RegistrarNaConversa(texto, wam1);
             // Pix: o código vai SOZINHO numa 2ª mensagem, para a cliente copiar com um toque.
             if (venda.CobrancaMetodo != "Cartao")
-                await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, venda.EntregaTelefone, venda.CobrancaCopiaCola!);
+            {
+                var (ok2, wam2, _) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, fone, venda.CobrancaCopiaCola!);
+                if (ok2) await RegistrarNaConversa(venda.CobrancaCopiaCola!, wam2);
+            }
             return Ok(new { enviado = true, via = "texto" });
         }
 
@@ -62,9 +79,14 @@ public class PagamentosController(
         // (UTILITY "link_pagamento_pedido": {{1}}=nome, {{2}}=valor, {{3}}=link/código).
         var vars = new[] { string.IsNullOrWhiteSpace(venda.EntregaNome) ? "cliente" : venda.EntregaNome!,
                            valor.ToString("0.00"), venda.CobrancaCopiaCola };
-        var (okT, _, erroT) = await whats.EnviarTemplate(cfg.PhoneNumberId, cfg.AccessToken,
-            venda.EntregaTelefone, "link_pagamento_pedido", "pt_BR", vars);
-        if (okT) return Ok(new { enviado = true, via = "template" });
+        var (okT, wamT, erroT) = await whats.EnviarTemplate(cfg.PhoneNumberId, cfg.AccessToken,
+            fone, "link_pagamento_pedido", "pt_BR", vars);
+        if (okT)
+        {
+            await RegistrarNaConversa(
+                $"Olá {vars[0]}! Para pagar seu pedido de R$ {vars[1]}, acesse o link a seguir: {vars[2]} (cartão ou Pix). Obrigado por comprar com a gente!", wamT);
+            return Ok(new { enviado = true, via = "template" });
+        }
 
         return StatusCode(502, new { mensagem =
             $"WhatsApp da loja não enviou (texto: {erro}; template: {erroT}). " +

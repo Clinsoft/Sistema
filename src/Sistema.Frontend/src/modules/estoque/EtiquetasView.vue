@@ -41,7 +41,7 @@
           </v-btn>
         </template>
         <v-btn v-else-if="template === 'parceria'" color="primary" prepend-icon="mdi-printer" @click="imprimirParceria">
-          Imprimir vouchers ({{ Math.max(1, parc.folhas || 1) * 4 }})
+          Imprimir vouchers ({{ Math.max(1, parcFolhas || 1) * 4 }})
         </v-btn>
         <v-btn v-else color="primary" prepend-icon="mdi-printer" @click="imprimir"
           :disabled="!produtosParaImprimir.length">
@@ -70,30 +70,17 @@
             variant="outlined" density="compact" class="mb-4" hide-details
             prepend-inner-icon="mdi-tag-outline" />
 
-          <!-- ── Voucher de Parceria (10×15 cm, 4 por A4) ── -->
+          <!-- ── Voucher de Parceria (arte pronta, 10×15 cm, 4 por A4) ── -->
           <template v-if="template === 'parceria'">
             <v-alert type="info" variant="tonal" density="compact" class="mb-3">
-              <b>Voucher 10×15 cm</b> — sai 4 por folha A4 (sulfite). Na impressão, use <b>Margens: Nenhuma</b> e escala 100%.
+              Imprime a <b>arte do voucher</b> como ela é, 4 por folha A4 (sulfite).
+              Na impressão: <b>Margens: Nenhuma</b> e escala <b>100%</b>.
             </v-alert>
-            <v-text-field v-model="parc.parceiroNome" label="Nome do parceiro" variant="outlined" density="compact" class="mb-2" hide-details />
-            <v-file-input label="Logo do parceiro (imagem)" accept="image/*" variant="outlined" density="compact"
-              prepend-icon="" prepend-inner-icon="mdi-image-outline" class="mb-2" hide-details @update:model-value="carregarLogoParceiro" />
-            <div v-if="parc.parceiroLogo" class="d-flex align-center ga-2 mb-2">
-              <img :src="parc.parceiroLogo" style="max-height:40px;max-width:120px" />
-              <v-btn size="x-small" variant="text" color="error" @click="parc.parceiroLogo = null">remover</v-btn>
-            </div>
-            <v-text-field v-model.number="parc.desconto" label="Desconto na 1ª compra" suffix="%" type="number"
-              variant="outlined" density="compact" class="mb-2" hide-details />
-            <v-checkbox v-model="parc.presente" label="Tem presente (sacola)" density="compact" hide-details />
-            <v-textarea v-if="parc.presente" v-model="parc.presenteTexto" label="Texto do presente" rows="2" auto-grow
-              variant="outlined" density="compact" class="mb-2" hide-details />
-            <v-text-field v-model="parc.lojaNome" label="Loja (título)" variant="outlined" density="compact" class="mb-2" hide-details />
-            <v-textarea v-model="parc.lojaEndereco" label="Endereço da loja" rows="2" auto-grow variant="outlined"
-              density="compact" class="mb-2" hide-details />
-            <v-text-field v-model="parc.instagram" label="Instagram" variant="outlined" density="compact" class="mb-2" hide-details />
-            <v-textarea v-model="parcRegras" label="Regras (uma por linha)" rows="4" auto-grow variant="outlined"
-              density="compact" class="mb-2" hide-details />
-            <v-text-field v-model.number="parc.folhas" label="Quantas folhas (4 vouchers cada)" type="number" min="1"
+            <v-file-input label="Trocar arte (outra parceria)" accept="image/*" variant="outlined" density="compact"
+              prepend-icon="" prepend-inner-icon="mdi-image-outline" class="mb-2" hide-details @update:model-value="carregarArteParceria" />
+            <v-btn v-if="parcArte !== VOUCHER_PADRAO" size="small" variant="text" class="mb-2 text-none"
+              @click="parcArte = VOUCHER_PADRAO">Voltar para a arte da Ultra</v-btn>
+            <v-text-field v-model.number="parcFolhas" label="Quantas folhas (4 vouchers cada)" type="number" min="1"
               variant="outlined" density="compact" hide-details />
           </template>
 
@@ -428,7 +415,7 @@
           </div>
 
           <div v-if="template === 'parceria'" class="d-flex justify-center pa-2" style="background:#eee;border-radius:12px">
-            <div v-html="parcPreview"></div>
+            <img :src="parcArte" style="width:100mm;max-width:100%;height:auto;display:block" />
           </div>
 
           <div v-else-if="!produtosSel.length" class="text-center py-8 text-medium-emphasis">
@@ -634,7 +621,7 @@ import { useRoute } from 'vue-router'
 import { ean13Svg } from '@/utils/barcode'
 import QRCode from 'qrcode'
 import { imprimirEtiquetasKg } from '@/utils/etiquetaKg'
-import { imprimirVoucherParceria, voucherHtml, VOUCHER_CSS, type VoucherParceriaOpts } from '@/utils/voucherParceria'
+import { imprimirVoucherParceria, VOUCHER_PADRAO } from '@/utils/voucherParceria'
 import { FERN_PATH } from '@/utils/fernBlackFriday'
 import GuiaPassos from '@/components/GuiaPassos.vue'
 import api from '@/composables/useApi'
@@ -851,45 +838,19 @@ const templates = [
   { id: 'grande', nome: 'Grande' },
 ]
 
-// ── Voucher de Parceria ──────────────────────────────────────────
-// Config lembrada no navegador (cada parceria nova é só trocar nome/logo).
-const PARC_KEY = 'etq-voucher-parceria'
-const parcPadrao: VoucherParceriaOpts = {
-  parceiroNome: 'Academia Ultra',
-  parceiroLogo: null,
-  desconto: 10,
-  presente: true,
-  presenteTexto: 'Você também ganhou uma sacola com produtos EcoGranel, preparada especialmente como presente nesta parceria!',
-  lojaNome: 'ECOGRANEL – RIO CLARO',
-  lojaEndereco: 'Rua José Felício Castellano, 2154 – Loja 01, Vila Cristina. Galeria Supermercados Savegnago – Rio Claro/SP.',
-  instagram: '@ecogranelprodutosnaturais',
-  regras: [
-    'Voucher válido para utilização na primeira compra.',
-    'O desconto é concedido mediante apresentação do voucher impresso.',
-    'O desconto não é cumulativo e não se aplica a produtos que já estejam em promoção ou com desconto.',
-    'O presente deverá ser retirado presencialmente na loja EcoGranel de Rio Claro.',
-  ],
-  folhas: 1,
-}
-const parc = ref<VoucherParceriaOpts>((() => {
-  try { const s = localStorage.getItem(PARC_KEY); if (s) return { ...parcPadrao, ...JSON.parse(s) } } catch { /* */ }
-  return { ...parcPadrao }
-})())
-watch(parc, v => { try { localStorage.setItem(PARC_KEY, JSON.stringify(v)) } catch { /* cheio (logo grande) */ } }, { deep: true })
-const parcRegras = computed({
-  get: () => parc.value.regras.join('\n'),
-  set: (t: string) => { parc.value.regras = t.split('\n') },
-})
-const parcPreview = computed(() =>
-  `<style>${VOUCHER_CSS}</style>` + voucherHtml(parc.value, '/logo-ecogranel.png'))
-function carregarLogoParceiro(f: File | File[] | null) {
+// ── Voucher de Parceria: imprime a arte pronta (lembrada no navegador) ──
+const PARC_KEY = 'etq-voucher-parceria-arte'
+const parcArte = ref<string>((() => { try { return localStorage.getItem(PARC_KEY) || VOUCHER_PADRAO } catch { return VOUCHER_PADRAO } })())
+const parcFolhas = ref(1)
+watch(parcArte, v => { try { localStorage.setItem(PARC_KEY, v) } catch { /* arte grande demais p/ guardar */ } })
+function carregarArteParceria(f: File | File[] | null) {
   const arq = Array.isArray(f) ? f[0] : f
   if (!arq) return
   const fr = new FileReader()
-  fr.onload = () => { parc.value.parceiroLogo = String(fr.result) }
+  fr.onload = () => { parcArte.value = String(fr.result) }
   fr.readAsDataURL(arq)
 }
-function imprimirParceria() { imprimirVoucherParceria(parc.value) }
+function imprimirParceria() { imprimirVoucherParceria(parcArte.value, parcFolhas.value) }
 
 const gondolaTamanhos = [
   { id: '40x20', nome: '40×20mm', w: 40, h: 20 },

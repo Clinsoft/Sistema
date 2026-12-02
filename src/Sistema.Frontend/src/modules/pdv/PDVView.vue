@@ -355,6 +355,10 @@
                 :loading="gerandoCartao" :disabled="!itens.length || valorAReceber <= 0" @click="cobrarCartaoEntrega">
                 <v-icon start size="20">mdi-credit-card-outline</v-icon>Cobrar por Cartão
               </v-btn>
+              <v-btn v-if="!redeCartao" block color="indigo" class="mt-3 text-none pdv-cobrar-btn" rounded="lg"
+                :disabled="!itens.length || valorAReceber <= 0" @click="abrirLinkManual">
+                <v-icon start size="20">mdi-link-variant</v-icon>Link de pagamento (Rede)
+              </v-btn>
             </div>
           </v-expand-transition>
         </div>
@@ -956,6 +960,47 @@
       </v-card>
     </v-dialog>
 
+    <!-- ══ DIALOG LINK MANUAL (portal da Rede) ═══════════════════ -->
+    <v-dialog v-model="linkManualDialog" max-width="460" persistent>
+      <v-card rounded="xl">
+        <v-card-text class="pa-5">
+          <div class="text-h6 font-weight-bold mb-1">Link de pagamento (Rede)</div>
+          <div class="text-body-2 text-medium-emphasis mb-4">
+            Gere o link no portal da Rede com os dados abaixo e cole aqui.
+          </div>
+
+          <div class="text-caption font-weight-bold mb-1">1. Dados para o portal (clique para copiar)</div>
+          <div class="pdv-link-box mb-2" @click="copiarTexto(linkManualDescricao, 'Descrição copiada.')">
+            <span class="pdv-link-txt"><b>Nome do produto:</b> {{ linkManualDescricao }}</span>
+            <v-icon size="18" color="teal">mdi-content-copy</v-icon>
+          </div>
+          <div class="pdv-link-box mb-2" @click="copiarTexto(fmt(valorAReceber), 'Valor copiado.')">
+            <span class="pdv-link-txt"><b>Valor:</b> R$ {{ fmt(valorAReceber) }}</span>
+            <v-icon size="18" color="teal">mdi-content-copy</v-icon>
+          </div>
+          <div class="text-caption text-medium-emphasis mb-3">Prazo sugerido: 1 dia.</div>
+
+          <v-btn block color="indigo" variant="tonal" rounded="lg" class="mb-4 text-none" prepend-icon="mdi-open-in-new"
+            @click="abrirPortalRede">
+            2. Abrir portal da Rede (nova aba)
+          </v-btn>
+
+          <div class="text-caption font-weight-bold mb-1">3. Cole o link gerado</div>
+          <v-text-field v-model="linkManualUrl" placeholder="https://..." variant="outlined" density="compact"
+            hide-details prepend-inner-icon="mdi-link-variant" class="mb-4" />
+
+          <div class="d-flex ga-2">
+            <v-btn variant="text" class="text-none" style="flex:1 1 0;min-width:0" :disabled="salvandoLinkManual"
+              @click="linkManualDialog = false">Voltar</v-btn>
+            <v-btn color="success" class="text-none" style="flex:1 1 0;min-width:0" :loading="salvandoLinkManual"
+              :disabled="!/^https?:\/\/\S+$/.test(linkManualUrl.trim())" @click="salvarLinkManual">
+              Salvar e enviar
+            </v-btn>
+          </div>
+        </v-card-text>
+      </v-card>
+    </v-dialog>
+
     <!-- ══ DIALOG PIX (REDE) ═════════════════════════════════════ -->
     <v-dialog v-model="pixDialog" max-width="420" persistent>
       <v-card rounded="xl">
@@ -986,12 +1031,15 @@
               {{ pixMetodo === 'Cartao'
                 ? 'Clique no link para copiar. A cliente paga no cartão (ou Pix) pela página da Rede.'
                 : 'Clique no código para copiar.' }}
-              Pode fechar: quando pagar, o sistema confirma sozinho e avisa em <b>Entregas</b>.
+              <template v-if="pixManual">
+                Quando a cliente pagar, confira no portal da Rede e clique <b>Confirmar pagamento</b> em <b>Entregas</b>.
+              </template>
+              <template v-else>Pode fechar: quando pagar, o sistema confirma sozinho e avisa em <b>Entregas</b>.</template>
             </div>
             <v-divider class="mb-3" />
             <div class="d-flex ga-2">
               <v-btn variant="text" class="text-none" style="flex:1 1 0;min-width:0" @click="fecharPix">Fechar e aguardar</v-btn>
-              <v-btn variant="tonal" color="primary" class="text-none" prepend-icon="mdi-refresh"
+              <v-btn v-if="!pixManual" variant="tonal" color="primary" class="text-none" prepend-icon="mdi-refresh"
                 style="flex:1 1 0;min-width:0" :loading="verificandoPix" @click="verificarPixAgora">
                 Verificar pagamento
               </v-btn>
@@ -1471,8 +1519,10 @@ let pixPollTimer: ReturnType<typeof setInterval> | null = null
 async function carregarRedeConfig() {
   try {
     const r = await api.get('/pagamentos/rede/configurado')
-    redePix.value = !!r.data?.pix
-    redeCartao.value = !!r.data?.cartao
+    // Sandbox não cobra de verdade: em produção só mostra os botões da API com credencial real.
+    const prod = r.data?.ambiente === 'producao' || import.meta.env.DEV
+    redePix.value = prod && !!r.data?.pix
+    redeCartao.value = prod && !!r.data?.cartao
   } catch { redePix.value = false; redeCartao.value = false }
 }
 
@@ -1553,6 +1603,51 @@ async function cobrarCartaoEntrega() {
   } finally { gerandoCartao.value = false }
 }
 
+// ── Link manual (Rede sem integração: gera no portal e cola aqui) ──
+const linkManualDialog = ref(false)
+const linkManualUrl = ref('')
+const salvandoLinkManual = ref(false)
+const pixManual = ref(false)   // cobrança por link manual: confirmação é feita à mão em Entregas
+const linkManualDescricao = computed(() =>
+  `Pedido EcoGranel${entregaNome.value ? ' - ' + entregaNome.value : ''}`.slice(0, 60))
+
+function abrirLinkManual() {
+  if (!itens.value.length) return
+  linkManualUrl.value = ''
+  linkManualDialog.value = true
+}
+function abrirPortalRede() {
+  window.open('https://meu.userede.com.br/link-pagamento', '_blank', 'noopener')
+}
+async function copiarTexto(txt: string, msg: string) {
+  try { await navigator.clipboard.writeText(txt); notif.ok(msg) } catch { notif.aviso('Copie manualmente.') }
+}
+async function salvarLinkManual() {
+  if (salvandoLinkManual.value) return
+  salvandoLinkManual.value = true
+  try {
+    const vendaId = await criarVendaComItens()
+    if (!vendaId) return
+    const r = await api.post(`/pagamentos/link-manual/venda/${vendaId}`,
+      { url: linkManualUrl.value.trim(), ...dadosEntregaPayload() })
+    linkManualDialog.value = false
+    pixMetodo.value = 'Cartao'
+    pixManual.value = true
+    pixVendaId.value = vendaId
+    pixUrl.value = r.data?.url ?? linkManualUrl.value.trim()
+    pixCopiaCola.value = ''
+    pixQrImage.value = null
+    pixValor.value = r.data?.valor ?? valorAReceber.value
+    pixStatus.value = 'aguardando'
+    pixDialog.value = true
+    await nextTick()
+    if (pixUrl.value && pixQrCanvas.value)
+      await QRCode.toCanvas(pixQrCanvas.value, pixUrl.value, { width: 180, margin: 1 })
+  } catch (e: any) {
+    notif.erro(e?.response?.data?.mensagem ?? 'Falha ao salvar o link.')
+  } finally { salvandoLinkManual.value = false }
+}
+
 function iniciarPollingPix() {
   pararPollingPix()
   pixPollTimer = setInterval(() => consultarPix(false), 5000)
@@ -1612,13 +1707,17 @@ function fecharPix() {
   pixDialog.value = false
   const pago = pixStatus.value === 'pago'
   const tinhaCobranca = !!pixVendaId.value
+  const manual = pixManual.value
   pixVendaId.value = ''; pixCopiaCola.value = ''; pixUrl.value = ''; pixQrImage.value = null
+  pixManual.value = false
   if (pago) novaVenda()
   else if (tinhaCobranca) {
     // A cobrança segue aberta: o servidor confirma sozinho quando a cliente pagar.
     // Libera o caixa p/ a próxima venda; o acompanhamento fica em Caixa → Entregas.
     novaVenda()
-    notif.ok('Cobrança enviada. Quando a cliente pagar, aparece em Caixa → Entregas.')
+    notif.ok(manual
+      ? 'Link enviado. Quando a cliente pagar, confirme em Caixa → Entregas.'
+      : 'Cobrança enviada. Quando a cliente pagar, aparece em Caixa → Entregas.')
   }
 }
 

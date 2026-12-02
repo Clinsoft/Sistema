@@ -46,7 +46,8 @@ public class PagamentosController(
 
         var valor = venda.Total + venda.TaxaEntrega;
         var nome = string.IsNullOrWhiteSpace(venda.EntregaNome) ? "" : $"{venda.EntregaNome}, ";
-        var texto = venda.CobrancaMetodo == "Cartao"
+        var ehLink = venda.CobrancaMetodo is "Cartao" or "LinkManual";
+        var texto = ehLink
             ? $"Olá {nome}aqui está o link para pagar seu pedido de R$ {valor:0.00} (cartão ou Pix):\n{venda.CobrancaCopiaCola}"
             : $"Olá {nome}pague seu pedido de R$ {valor:0.00} via Pix. O código copia e cola vem na próxima mensagem — é só tocar e segurar para copiar.";
 
@@ -68,7 +69,7 @@ public class PagamentosController(
         {
             await RegistrarNaConversa(texto, wam1);
             // Pix: o código vai SOZINHO numa 2ª mensagem, para a cliente copiar com um toque.
-            if (venda.CobrancaMetodo != "Cartao")
+            if (!ehLink)
             {
                 var (ok2, wam2, _) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, fone, venda.CobrancaCopiaCola!);
                 if (ok2) await RegistrarNaConversa(venda.CobrancaCopiaCola!, wam2);
@@ -177,6 +178,52 @@ public class PagamentosController(
             logger.LogError(ex, "[Pagamentos] Falha ao gerar Link da venda {Venda}", vendaId);
             return StatusCode(502, new { mensagem = $"Falha ao gerar o link na Rede: {ex.Message}" });
         }
+    }
+
+    public record LinkManualRequest(string Url, decimal TaxaEntrega = 0, string? EntregaNome = null,
+        string? EntregaTelefone = null, string? EntregaEndereco = null);
+
+    /// <summary>Link de pagamento gerado À MÃO no portal da Rede (meu.userede.com.br/link-pagamento).
+    /// A venda fica "aguardando pagamento" com o link guardado; sem integração, a confirmação
+    /// é MANUAL (atendente confere no portal e clica "Confirmar pagamento" em Entregas).</summary>
+    [HttpPost("link-manual/venda/{vendaId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> LinkManual(Guid vendaId, [FromBody] LinkManualRequest req, CancellationToken ct)
+    {
+        var url = (req.Url ?? "").Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != "https" && u.Scheme != "http"))
+            return BadRequest(new { mensagem = "Cole o link completo gerado na Rede (começa com https://)." });
+
+        var venda = await db.Vendas.Include(v => v.Itens).FirstOrDefaultAsync(v => v.Id == vendaId, ct);
+        if (venda is null) return NotFound(new { mensagem = "Venda não encontrada." });
+        if (venda.Status != StatusVenda.EmAberto) return BadRequest(new { mensagem = "Venda não está aberta para cobrança." });
+        if (!venda.Itens.Any()) return BadRequest(new { mensagem = "Venda sem itens." });
+
+        venda.DefinirEntrega(req.TaxaEntrega, req.EntregaNome, req.EntregaTelefone, req.EntregaEndereco);
+        venda.DefinirCobrancaOnline("LinkManual", null, url);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { vendaId, url, valor = venda.ValorAReceber, numero = venda.Numero });
+    }
+
+    public record ConfirmarManualRequest(string Forma = "CartaoCredito");
+
+    /// <summary>Confirma À MÃO o pagamento de uma cobrança por link manual (atendente conferiu
+    /// no portal da Rede). Finaliza a venda (estoque + NFC-e) com a mesma trava atômica.</summary>
+    [HttpPost("venda/{vendaId:guid}/confirmar-manual")]
+    [Authorize]
+    public async Task<IActionResult> ConfirmarManual(Guid vendaId, [FromBody] ConfirmarManualRequest req, CancellationToken ct)
+    {
+        if (req.Forma is not ("CartaoCredito" or "CartaoDebito" or "Pix"))
+            return BadRequest(new { mensagem = "Forma inválida." });
+        var venda = await db.Vendas.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vendaId, ct);
+        if (venda is null) return NotFound(new { mensagem = "Venda não encontrada." });
+        if (venda.Status != StatusVenda.EmAberto || venda.CobrancaStatus != StatusCobrancaOnline.AguardandoPagamento)
+            return BadRequest(new { mensagem = "Essa cobrança não está mais aguardando pagamento." });
+
+        await cobrancaJob.ConfirmarEFinalizarAsync(vendaId, ct, req.Forma);
+        logger.LogInformation("[Pagamentos] Venda {Numero} confirmada MANUALMENTE ({Forma}) por {User}.",
+            venda.Numero, req.Forma, User.Identity?.Name);
+        return Ok(new { confirmada = true, mensagem = "Pagamento confirmado — venda finalizada." });
     }
 
     /// <summary>Consulta o status da cobrança online (Pix ou Link) e, se paga, confirma e finaliza a venda.</summary>

@@ -981,7 +981,7 @@
           <div class="text-caption text-medium-emphasis mb-3">Prazo sugerido: 1 dia.</div>
 
           <v-btn block color="indigo" variant="tonal" rounded="lg" class="mb-4 text-none" prepend-icon="mdi-open-in-new"
-            @click="abrirPortalRede">
+            href="https://meu.userede.com.br/link-pagamento" target="_blank" rel="noopener noreferrer">
             2. Abrir portal da Rede (nova aba)
           </v-btn>
 

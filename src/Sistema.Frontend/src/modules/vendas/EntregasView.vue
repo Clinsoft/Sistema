@@ -29,7 +29,7 @@
               <template v-else>
                 <v-chip :color="corStatus(e.status)" size="small" variant="tonal" label>{{ labelStatus(e.status) }}</v-chip>
                 <v-chip v-if="e.pagoOnline" color="success" size="small" variant="flat" label>
-                  <v-icon start size="14">mdi-check-decagram</v-icon>Pago {{ e.cobrancaMetodo === 'Cartao' ? 'no link' : 'no Pix' }}
+                  <v-icon start size="14">mdi-check-decagram</v-icon>Pago {{ e.cobrancaMetodo === 'Pix' ? 'no Pix' : 'no link' }}
                 </v-chip>
               </template>
               <v-spacer />
@@ -61,9 +61,17 @@
 
             <div v-if="e.aguardandoPagamento" class="text-caption text-medium-emphasis mt-3">
               <v-icon size="14">mdi-information-outline</v-icon>
+              <template v-if="e.cobrancaMetodo === 'LinkManual'">
+                Link da Rede enviado. Quando a cliente pagar, confira no portal da Rede e clique
+                <b>Confirmar pagamento</b> — aí é só imprimir o romaneio e mandar o entregador.
+              </template>
+              <template v-else>
               {{ e.cobrancaMetodo === 'Cartao' ? 'Link de cartão' : 'Pix' }} enviado. Assim que a cliente pagar,
               o sistema confirma sozinho e avisa aqui — aí é só imprimir o romaneio e mandar o entregador.
-              <div class="d-flex justify-end mt-2">
+              </template>
+              <div class="d-flex justify-end ga-1 mt-2">
+                <v-btn v-if="e.cobrancaMetodo === 'LinkManual'" size="small" variant="flat" color="success" class="text-none"
+                  prepend-icon="mdi-check-circle-outline" :loading="salvando === e.id" @click="pedirConfirmacao(e)">Confirmar pagamento</v-btn>
                 <v-btn size="small" variant="text" color="error" class="text-none" prepend-icon="mdi-close-circle-outline"
                   :loading="salvando === e.id" @click="pedirCancelamento(e)">Cancelar cobrança</v-btn>
               </div>
@@ -88,14 +96,44 @@
       </v-col>
     </v-row>
 
+    <v-dialog v-model="dlgConfirmar" max-width="420">
+      <v-card rounded="xl" class="pa-2">
+        <v-card-title class="text-h6">Confirmar pagamento?</v-card-title>
+        <v-card-text v-if="confirmarAlvo">
+          Pedido <b>{{ confirmarAlvo.numero }}</b> — {{ confirmarAlvo.entregaNome || 'Cliente' }} ·
+          <b>R$ {{ fmt(confirmarAlvo.valorAReceber) }}</b>.<br><br>
+          Só confirme depois de ver o pagamento <b>aprovado no portal da Rede</b>. A venda é finalizada
+          (baixa o estoque e emite a NFC-e).
+          <div class="text-caption font-weight-bold mt-4 mb-1">Como a cliente pagou?</div>
+          <v-btn-toggle v-model="confirmarForma" mandatory color="success" variant="outlined" density="comfortable" divided>
+            <v-btn value="CartaoCredito" class="text-none">Crédito</v-btn>
+            <v-btn value="CartaoDebito" class="text-none">Débito</v-btn>
+            <v-btn value="Pix" class="text-none">Pix</v-btn>
+          </v-btn-toggle>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" class="text-none" @click="dlgConfirmar = false">Voltar</v-btn>
+          <v-btn color="success" variant="flat" class="text-none" :loading="!!salvando" @click="confirmarPagamento">
+            Confirmar pagamento
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <v-dialog v-model="dlgCancelar" max-width="400">
       <v-card rounded="xl" class="pa-2">
         <v-card-title class="text-h6">Cancelar cobrança?</v-card-title>
         <v-card-text v-if="cancelarAlvo">
           Pedido <b>{{ cancelarAlvo.numero }}</b> — {{ cancelarAlvo.entregaNome || 'Cliente' }} ·
           R$ {{ fmt(cancelarAlvo.valorAReceber) }}.<br><br>
-          O {{ cancelarAlvo.cobrancaMetodo === 'Cartao' ? 'link' : 'Pix' }} deixa de ser acompanhado e o pedido sai desta tela.
-          Antes de cancelar, o sistema confere na Rede: se a cliente já pagou, a venda é <b>confirmada</b> em vez de cancelada.
+          O {{ cancelarAlvo.cobrancaMetodo === 'Pix' ? 'Pix' : 'link' }} deixa de ser acompanhado e o pedido sai desta tela.
+          <template v-if="cancelarAlvo.cobrancaMetodo === 'LinkManual'">
+            <b>Confira no portal da Rede que a cliente NÃO pagou</b> e desative o link lá também.
+          </template>
+          <template v-else>
+            Antes de cancelar, o sistema confere na Rede: se a cliente já pagou, a venda é <b>confirmada</b> em vez de cancelada.
+          </template>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -166,6 +204,25 @@ async function carregar(silencioso = false) {
     entregas.value = lista
   } catch { if (!silencioso) entregas.value = [] }
   finally { carregando.value = false }
+}
+
+const dlgConfirmar = ref(false)
+const confirmarAlvo = ref<any>(null)
+const confirmarForma = ref('CartaoCredito')
+function pedirConfirmacao(e: any) { confirmarAlvo.value = e; confirmarForma.value = 'CartaoCredito'; dlgConfirmar.value = true }
+async function confirmarPagamento() {
+  const e = confirmarAlvo.value
+  if (!e) return
+  salvando.value = e.id
+  try {
+    await api.post(`/pagamentos/venda/${e.id}/confirmar-manual`, { forma: confirmarForma.value })
+    notif.ok(`Pagamento do pedido ${e.numero} confirmado — imprimindo o romaneio.`)
+    aguardandoAntes.delete(e.id)
+    dlgConfirmar.value = false
+    try { await imprimirRomaneio(e.id) } catch { /* segue */ }
+    await carregar(true)
+  } catch (err: any) { notif.erro(err?.response?.data?.mensagem ?? 'Falha ao confirmar.') }
+  finally { salvando.value = null }
 }
 
 const dlgCancelar = ref(false)

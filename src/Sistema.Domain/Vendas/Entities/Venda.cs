@@ -45,7 +45,7 @@ public class Venda : Entity
     public StatusCobrancaOnline? CobrancaStatus { get; private set; }
 
     /// <summary>Registra a cobrança online gerada na Rede (venda passa a aguardar pagamento).</summary>
-    public void DefinirCobrancaOnline(string metodo, string tid, string copiaCola)
+    public void DefinirCobrancaOnline(string metodo, string? tid, string copiaCola)
     {
         CobrancaMetodo = metodo;
         CobrancaTid = tid;

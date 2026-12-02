@@ -64,7 +64,7 @@ public class CobrancaOnlineJob(SistemaDbContext db, IMediator mediator, RedeCobr
 
     /// <summary>Finaliza a venda paga online (pagamento Pix = produtos + taxa). Idempotente:
     /// polling do PDV, webhook e este job podem chamar sem duplicar.</summary>
-    public async Task ConfirmarEFinalizarAsync(Guid vendaId, CancellationToken ct)
+    public async Task ConfirmarEFinalizarAsync(Guid vendaId, CancellationToken ct, string forma = "Pix")
     {
         // TRAVA ATÔMICA: PDV (polling), webhook e este job podem chegar juntos. Só quem
         // conseguir virar Aguardando(0) → Pago(1) no banco finaliza — evita venda/NFC-e dupla.
@@ -78,7 +78,7 @@ public class CobrancaOnlineJob(SistemaDbContext db, IMediator mediator, RedeCobr
         {
             // A blindagem do EmitirNFCeHandler mantém o vPag da NFC-e = total dos produtos.
             await mediator.Send(new FinalizarVendaCommand(vendaId,
-                new List<PagamentoDto> { new("Pix", venda.ValorAReceber) }), ct);
+                new List<PagamentoDto> { new(forma, venda.ValorAReceber) }), ct);
         }
         catch
         {

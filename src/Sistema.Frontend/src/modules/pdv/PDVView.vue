@@ -981,7 +981,7 @@
           <div class="text-caption text-medium-emphasis mb-3">Prazo sugerido: 1 dia.</div>
 
           <v-btn block color="indigo" variant="tonal" rounded="lg" class="mb-4 text-none" prepend-icon="mdi-open-in-new"
-            href="https://meu.userede.com.br/link-pagamento" target="_blank" rel="noopener noreferrer">
+            href="https://meu.userede.com.br/" target="_blank" rel="noopener noreferrer">
             2. Abrir portal da Rede (nova aba)
           </v-btn>
 
@@ -1617,7 +1617,7 @@ function abrirLinkManual() {
   linkManualDialog.value = true
 }
 function abrirPortalRede() {
-  window.open('https://meu.userede.com.br/link-pagamento', '_blank', 'noopener')
+  window.open('https://meu.userede.com.br/', '_blank', 'noopener')
 }
 async function copiarTexto(txt: string, msg: string) {
   try { await navigator.clipboard.writeText(txt); notif.ok(msg) } catch { notif.aviso('Copie manualmente.') }

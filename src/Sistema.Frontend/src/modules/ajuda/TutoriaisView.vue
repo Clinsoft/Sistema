@@ -18,10 +18,19 @@
       <div v-if="ehGestor" class="text-caption">Use “Adicionar tópicos sugeridos” para começar com o passo a passo pronto.</div>
     </div>
 
+    <div v-if="categorias.length > 1" class="d-flex flex-wrap gap-2 mb-4">
+      <v-chip :variant="!filtroCat ? 'flat' : 'outlined'" color="primary" @click="filtroCat = ''">Todos</v-chip>
+      <v-chip v-for="c in categorias" :key="c" :variant="filtroCat === c ? 'flat' : 'outlined'" color="primary"
+        @click="filtroCat = c">{{ c }}</v-chip>
+    </div>
+
     <v-row>
-      <v-col v-for="t in tutoriais" :key="t.id" cols="12" md="6">
+      <v-col v-for="t in visiveis" :key="t.id" cols="12" md="6">
         <v-card rounded="xl" elevation="1" class="h-100 d-flex flex-column">
-          <div v-if="embedUrl(t.videoUrl)" class="video-wrap">
+          <div v-if="ehVideoArquivo(t.videoUrl)" class="video-wrap">
+            <video :src="t.videoUrl" controls preload="metadata" playsinline />
+          </div>
+          <div v-else-if="embedUrl(t.videoUrl)" class="video-wrap">
             <iframe :src="embedUrl(t.videoUrl)" allowfullscreen frameborder="0"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" />
           </div>
@@ -43,10 +52,23 @@
               <v-btn icon="mdi-delete-outline" size="x-small" variant="text" color="error" @click="excluir(t)" />
             </template>
           </v-card-title>
-          <v-card-text v-if="t.descricao" class="text-body-2" style="white-space:pre-line">{{ t.descricao }}</v-card-text>
+          <v-card-text v-if="t.descricao" class="text-body-2 passo">
+            <template v-for="(b, i) in blocos(t.descricao)" :key="i">
+              <figure v-if="b.tipo === 'img'" class="passo-img">
+                <img :src="b.url" :alt="b.texto" loading="lazy" @click="ampliar = b.url" />
+                <figcaption v-if="b.texto">{{ b.texto }}</figcaption>
+              </figure>
+              <div v-else-if="b.tipo === 'h'" class="passo-h">{{ b.texto }}</div>
+              <div v-else style="white-space:pre-line">{{ b.texto }}</div>
+            </template>
+          </v-card-text>
         </v-card>
       </v-col>
     </v-row>
+
+    <v-dialog v-model="ampliarAberto" max-width="1200">
+      <img v-if="ampliar" :src="ampliar" style="width:100%;border-radius:12px;background:#fff" @click="ampliar = ''" />
+    </v-dialog>
 
     <!-- Dialog novo/editar (gestor) -->
     <v-dialog v-model="dialog" max-width="620" persistent>
@@ -74,7 +96,8 @@
             placeholder="https://youtu.be/..." variant="outlined" density="compact" class="mb-3"
             prepend-inner-icon="mdi-video-outline" clearable />
           <v-textarea v-model="form.descricao" label="Passo a passo" rows="7" auto-grow
-            variant="outlined" density="compact" hint="Uma etapa por linha" persistent-hint />
+            variant="outlined" density="compact" persistent-hint
+            hint="Uma etapa por linha. Imagem: ![legenda](/uploads/tutoriais/foto.jpg) · Subtítulo: ## Texto" />
           <v-switch v-model="form.ativo" color="primary" density="compact" hide-details
             :label="form.ativo ? 'Visível para o atendente' : 'Oculto'" class="mt-2" />
           </v-form>
@@ -108,6 +131,28 @@ const semeando = ref(false)
 const editandoId = ref<string | null>(null)
 const formPadrao = () => ({ titulo: '', categoria: '', videoUrl: '', descricao: '', ordem: 0, ativo: true })
 const form = ref(formPadrao())
+
+const filtroCat = ref('')
+const categorias = computed(() => [...new Set(tutoriais.value.map(t => t.categoria).filter(Boolean))] as string[])
+const visiveis = computed(() => filtroCat.value ? tutoriais.value.filter(t => t.categoria === filtroCat.value) : tutoriais.value)
+const ampliar = ref('')
+const ampliarAberto = computed({ get: () => !!ampliar.value, set: v => { if (!v) ampliar.value = '' } })
+
+function ehVideoArquivo(url?: string | null) { return !!url && /\.(mp4|webm|ogg)(\?|$)/i.test(url.trim()) }
+
+// Passo a passo: linhas "![legenda](url)" viram imagem e "## Texto" vira subtítulo; o resto é texto.
+function blocos(desc: string) {
+  const out: { tipo: 'txt' | 'img' | 'h'; texto: string; url?: string }[] = []
+  for (const linha of desc.split(/\r?\n/)) {
+    const img = linha.trim().match(/^!\[(.*)\]\((\S+)\)$/)
+    const h = linha.trim().match(/^#{1,3}\s+(.+)$/)
+    if (img && /^(\/|https:\/\/)/.test(img[2])) out.push({ tipo: 'img', texto: img[1], url: img[2] })
+    else if (h) out.push({ tipo: 'h', texto: h[1] })
+    else if (out.length && out[out.length - 1].tipo === 'txt') out[out.length - 1].texto += '\n' + linha
+    else out.push({ tipo: 'txt', texto: linha })
+  }
+  return out.map(b => b.tipo === 'txt' ? { ...b, texto: b.texto.trim() } : b).filter(b => b.tipo !== 'txt' || b.texto)
+}
 
 // Converte link do YouTube/Vimeo em URL de embed. Outros links não embedam (mostra botão).
 function embedUrl(url?: string | null): string | null {
@@ -173,6 +218,10 @@ onMounted(carregar)
 
 <style scoped>
 .video-wrap { position: relative; width: 100%; padding-top: 56.25%; background: #000; border-radius: 12px 12px 0 0; overflow: hidden; }
-.video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+.video-wrap iframe, .video-wrap video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.passo-img { margin: 10px 0; }
+.passo-img img { width: 100%; border-radius: 10px; border: 1px solid rgba(0,0,0,.08); cursor: zoom-in; display: block; }
+.passo-img figcaption { font-size: 12px; opacity: .7; margin-top: 4px; }
+.passo-h { font-weight: 700; margin: 12px 0 4px; }
 .video-placeholder { height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(0,0,0,.03); border-radius: 12px 12px 0 0; }
 </style>

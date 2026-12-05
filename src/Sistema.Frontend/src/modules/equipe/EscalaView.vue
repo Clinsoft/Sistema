@@ -61,41 +61,39 @@
           <table class="esc">
             <thead>
               <tr>
-                <th class="col-nome">Colaboradora</th>
-                <th v-for="d in diasSemana" :key="d.iso" :class="{ hoje: d.iso === hojeIso }">
-                  <div>{{ d.semana }}</div><div class="text-caption">{{ d.rotulo }}</div>
+                <th class="col-dia">Dia</th>
+                <th v-for="c in colaboradores" :key="c.id" class="col-pessoa">
+                  <div>{{ primeiroNome(c.nome) }}</div>
+                  <v-chip v-if="ehGestor && aceiteDe(c.id)" size="x-small" class="mt-1"
+                    :color="corAceite(aceiteDe(c.id)!.situacao)" variant="tonal">{{ textoAceite(aceiteDe(c.id)!) }}</v-chip>
                 </th>
-                <th>Semana</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="!colaboradores.length">
-                <td :colspan="9" class="text-center text-medium-emphasis pa-6">
+                <td :colspan="1 + colaboradores.length" class="text-center text-medium-emphasis pa-6">
                   {{ carregando ? 'Carregando…' : 'Nenhuma colaboradora vinculada a esta loja (Cadastros → Colaboradores → Unidade).' }}
                 </td>
               </tr>
-              <tr v-for="c in colaboradores" :key="c.id">
-                <td class="col-nome font-weight-medium">
-                  {{ c.nome }}
-                  <div v-if="ehGestor && aceiteDe(c.id)" class="mt-1">
-                    <v-chip size="x-small" :color="corAceite(aceiteDe(c.id)!.situacao)" variant="tonal">
-                      {{ textoAceite(aceiteDe(c.id)!) }}
-                    </v-chip>
-                  </div>
-                </td>
-                <td v-for="d in diasSemana" :key="d.iso" :class="{ hoje: d.iso === hojeIso }">
+              <tr v-for="d in diasSemana" :key="d.iso" :class="{ hoje: d.iso === hojeIso }">
+                <td class="col-dia font-weight-bold">{{ d.semana }} {{ d.rotulo }}</td>
+                <td v-for="c in colaboradores" :key="c.id">
                   <div class="cel" :class="[classe(dia(c.id, d.iso)), { edit: ehGestor }]" @click="abrir(c, d)">
                     <template v-if="dia(c.id, d.iso)">
-                      <div class="font-weight-medium">{{ rotulo(dia(c.id, d.iso)!) }}</div>
-                      <div v-if="dia(c.id, d.iso)!.observacao" class="obs">{{ dia(c.id, d.iso)!.observacao }}</div>
+                      <div class="hr">{{ rotulo(dia(c.id, d.iso)!) }}</div>
+                      <div class="obs">{{ dia(c.id, d.iso)!.observacao || papel(dia(c.id, d.iso)) }}</div>
                     </template>
                     <span v-else class="text-disabled">—</span>
                   </div>
                 </td>
-                <td class="resumo">
-                  <div><b>{{ horasSemana(c.id) }}</b></div>
-                  <div class="text-caption">{{ folgasSemana(c.id) }} folga(s)</div>
-                </td>
+              </tr>
+              <tr v-if="colaboradores.length" class="tot">
+                <td class="col-dia">Folgas</td>
+                <td v-for="c in colaboradores" :key="c.id">{{ diasFolga(c.id) || '—' }}</td>
+              </tr>
+              <tr v-if="colaboradores.length" class="tot">
+                <td class="col-dia">Horas</td>
+                <td v-for="c in colaboradores" :key="c.id">{{ horasSemana(c.id) }}</td>
               </tr>
             </tbody>
           </table>
@@ -299,6 +297,9 @@ const horasSemana = (uid: string) => {
   const h = diasSemana.value.reduce((s, d) => s + horas(dia(uid, d.iso)), 0)
   return `${Number.isInteger(h) ? h : h.toFixed(1).replace('.', ',')}h`
 }
+const primeiroNome = (n: string) => n.split(' ')[0]
+const papel = (d?: Dia) => ({ abre: 'abre', meio: 'meio', fecha: 'fecha' } as Record<string, string>)[classe(d)] ?? ''
+const diasFolga = (uid: string) => diasSemana.value.filter(d => dia(uid, d.iso)?.tipo === 'Folga').map(d => d.semana).join(', ')
 const folgasSemana = (uid: string) => diasSemana.value.filter(d => dia(uid, d.iso)?.tipo === 'Folga').length
 
 // alertas: fechou às 21h e abre às 8h no dia seguinte
@@ -407,12 +408,17 @@ onMounted(() => { if (ehAtendente.value) aba.value = 'minha'; carregar() })
 </script>
 
 <style scoped>
-.esc { border-collapse: collapse; width: 100%; min-width: 980px; font-size: 13px; }
+.esc { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 13px; }
 .esc th, .esc td { border-bottom: 1px solid rgba(128,128,128,.2); padding: 6px; text-align: center; vertical-align: top; }
 .esc th { font-weight: 600; font-size: 12px; }
 .esc th.hoje, .esc td.hoje { background: rgba(46,125,50,.06); }
-.col-nome { text-align: left !important; white-space: nowrap; min-width: 140px; }
-.cel { border-radius: 6px; padding: 5px 4px; min-height: 40px; line-height: 1.3; }
+.col-dia { text-align: left !important; white-space: nowrap; width: 110px; }
+.col-pessoa { min-width: 170px; text-align: left !important; }
+.esc td { text-align: left; }
+.hr { font-weight: 500; font-size: 14px; }
+.tot td { font-size: 13px; color: rgba(var(--v-theme-on-surface), .7); }
+.esc tr.hoje td { background: rgba(46,125,50,.06); }
+.cel { border-radius: 8px; padding: 6px 10px; min-height: 44px; line-height: 1.35; }
 .cel.edit { cursor: pointer; }
 .cel.edit:hover { outline: 2px solid rgba(46,125,50,.5); }
 .obs { font-size: 11px; opacity: .8; }

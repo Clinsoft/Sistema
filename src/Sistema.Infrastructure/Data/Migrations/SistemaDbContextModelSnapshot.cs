@@ -1476,6 +1476,52 @@ namespace Sistema.Infrastructure.Data.Migrations
                     b.ToTable("PenalidadesAtendimentoWhatsApp");
                 });
 
+            modelBuilder.Entity("Sistema.Domain.Equipe.Entities.EscalaDia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Horario")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("LocalEstoqueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "LocalEstoqueId", "Data");
+
+                    b.HasIndex("EmpresaId", "UsuarioId", "Data")
+                        .IsUnique();
+
+                    b.ToTable("EscalasDia", (string)null);
+                });
+
             modelBuilder.Entity("Sistema.Domain.Estoque.Entities.AlertaValidade", b =>
                 {
                     b.Property<Guid>("Id")

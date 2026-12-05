@@ -137,6 +137,94 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
         return TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "BRT", "BRT");
     }
 
+    // ── Aceite (ciência) da escala do mês ──────────────────────────────────
+    private static readonly string[] Meses = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+        "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    private static readonly string[] Sem = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+    /// <summary>Texto da escala do colaborador no mês (o que ele vê e aceita) + hash dessa versão.</summary>
+    private async Task<(string Resumo, string Hash, int Dias)> ResumoMes(Guid empresaId, Guid uid, int ano, int mes, CancellationToken ct)
+    {
+        var ini = new DateTime(ano, mes, 1); var fim = ini.AddMonths(1).AddDays(-1);
+        var dias = await (from e in db.EscalasDia.AsNoTracking()
+                          join l in db.LocaisEstoque.AsNoTracking() on e.LocalEstoqueId equals l.Id
+                          where e.EmpresaId == empresaId && e.UsuarioId == uid && e.Data >= ini && e.Data <= fim
+                          orderby e.Data
+                          select new { e.Data, e.Tipo, e.Horario, e.Observacao, loja = l.Nome }).ToListAsync(ct);
+        var linhas = dias.Select(d => $"{Sem[(int)d.Data.DayOfWeek]} {d.Data:dd/MM} — " +
+            (d.Tipo == "Trabalho" ? d.Horario ?? "Trabalho" : d.Tipo) +
+            (string.IsNullOrWhiteSpace(d.Observacao) ? "" : $" ({d.Observacao})") + $" · {d.loja}");
+        var resumo = string.Join("\n", linhas);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(resumo)))[..32];
+        return (resumo, hash, dias.Count);
+    }
+
+    /// <summary>Escalas (mês atual e próximo) que o usuário logado ainda não aceitou na versão atual.</summary>
+    [HttpGet("aceite/pendentes")]
+    public async Task<IActionResult> AceitesPendentes([FromQuery] Guid empresaId, CancellationToken ct)
+    {
+        var uid = UsuarioId;
+        var hoje = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Brt).Date;
+        var pend = new List<object>();
+        foreach (var d in new[] { hoje, hoje.AddMonths(1) })
+        {
+            var (resumo, hash, n) = await ResumoMes(empresaId, uid, d.Year, d.Month, ct);
+            if (n == 0) continue;
+            var ok = await db.EscalaAceites.AnyAsync(a => a.EmpresaId == empresaId && a.UsuarioId == uid
+                && a.Ano == d.Year && a.Mes == d.Month && a.Hash == hash, ct);
+            if (ok) continue;
+            var antes = await db.EscalaAceites.AnyAsync(a => a.EmpresaId == empresaId && a.UsuarioId == uid
+                && a.Ano == d.Year && a.Mes == d.Month, ct);
+            pend.Add(new { ano = d.Year, mes = d.Month, nomeMes = $"{Meses[d.Month]}/{d.Year}", hash, linhas = resumo.Split('\n'), alterada = antes });
+        }
+        return Ok(pend);
+    }
+
+    /// <summary>Registra o aceite da escala (com data/hora, IP e navegador).</summary>
+    [HttpPost("aceite")]
+    public async Task<IActionResult> Aceitar([FromBody] AceiteEscalaRequest req, CancellationToken ct)
+    {
+        var uid = UsuarioId;
+        var (resumo, hash, n) = await ResumoMes(req.EmpresaId, uid, req.Ano, req.Mes, ct);
+        if (n == 0) return BadRequest(new { mensagem = "Não há escala para este mês." });
+        if (hash != req.Hash) return Conflict(new { mensagem = "A escala foi alterada enquanto você lia. Confira de novo." });
+        var ip = Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+            ?? HttpContext.Connection.RemoteIpAddress?.ToString();
+        var ua = Request.Headers.UserAgent.ToString();
+        db.EscalaAceites.Add(EscalaAceite.Criar(req.EmpresaId, uid, req.Ano, req.Mes, hash, resumo, ip,
+            ua.Length > 300 ? ua[..300] : ua));
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    /// <summary>Situação dos aceites da loja no mês (para o gestor).</summary>
+    [HttpGet("aceite")]
+    [Authorize(Roles = "Administrador,Gerente")]
+    public async Task<IActionResult> SituacaoAceites([FromQuery] Guid empresaId, [FromQuery] Guid localEstoqueId,
+        [FromQuery] int ano, [FromQuery] int mes, CancellationToken ct)
+    {
+        var ini = new DateTime(ano, mes, 1); var fim = ini.AddMonths(1).AddDays(-1);
+        var uids = await db.EscalasDia.AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId && e.LocalEstoqueId == localEstoqueId && e.Data >= ini && e.Data <= fim)
+            .Select(e => e.UsuarioId).Distinct().ToListAsync(ct);
+        var res = new List<object>();
+        foreach (var u in uids)
+        {
+            var (_, hash, _) = await ResumoMes(empresaId, u, ano, mes, ct);
+            var ult = await db.EscalaAceites.AsNoTracking()
+                .Where(a => a.EmpresaId == empresaId && a.UsuarioId == u && a.Ano == ano && a.Mes == mes)
+                .OrderByDescending(a => a.CriadoEm).FirstOrDefaultAsync(ct);
+            res.Add(new
+            {
+                usuarioId = u,
+                situacao = ult is null ? "Pendente" : ult.Hash == hash ? "Aceito" : "Alterada",
+                aceitoEm = ult is null ? (DateTime?)null : DateTime.SpecifyKind(ult.CriadoEm, DateTimeKind.Utc),
+                ip = ult?.Ip
+            });
+        }
+        return Ok(res);
+    }
+
     /// <summary>Define (ou remove, se UsuarioId nulo) a responsável por uma tarefa da semana.</summary>
     [HttpPut("tarefa")]
     [Authorize(Roles = "Administrador,Gerente")]
@@ -195,6 +283,7 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
     }
 }
 
+public record AceiteEscalaRequest(Guid EmpresaId, int Ano, int Mes, string Hash);
 public record ChecklistRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime Data, string? Tarefa, List<string>? Itens);
 public record TarefaSemanaRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime InicioSemana, string Tarefa, Guid? UsuarioId);
 public record EscalaDiaRequest(Guid UsuarioId, DateTime Data, string? Tipo, string? Horario, string? Observacao);

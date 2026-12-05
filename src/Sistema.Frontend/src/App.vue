@@ -378,6 +378,7 @@
             </transition>
           </router-view>
         </v-container>
+        <AceiteEscalaDialog v-if="!ehContador" />
       </v-main>
     </template>
 
@@ -405,6 +406,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
 import { useUiStore } from '@/stores/ui'
 import { storeToRefs } from 'pinia'
+import AceiteEscalaDialog from '@/modules/equipe/AceiteEscalaDialog.vue'
 
 const auth = useAuthStore()
 const notif = useNotifStore()

@@ -379,6 +379,7 @@
           </router-view>
         </v-container>
         <AceiteEscalaDialog v-if="!ehContador" />
+        <LembreteAbastecimento v-if="!ehContador" />
       </v-main>
     </template>
 
@@ -407,6 +408,7 @@ import { useNotifStore } from '@/stores/notif'
 import { useUiStore } from '@/stores/ui'
 import { storeToRefs } from 'pinia'
 import AceiteEscalaDialog from '@/modules/equipe/AceiteEscalaDialog.vue'
+import LembreteAbastecimento from '@/modules/equipe/LembreteAbastecimento.vue'
 
 const auth = useAuthStore()
 const notif = useNotifStore()

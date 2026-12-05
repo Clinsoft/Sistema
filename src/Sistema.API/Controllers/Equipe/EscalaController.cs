@@ -62,7 +62,7 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
         return Ok(new
         {
             dias = dias.Select(d => new { data = d.Data.ToString("yyyy-MM-dd"), d.Tipo, d.Horario, d.Observacao, d.loja }),
-            tarefas = tarefas.Select(t => new { inicioSemana = t.Inicio.ToString("yyyy-MM-dd"), tarefa = "Abastecimento" })
+            tarefas = tarefas.Select(t => new { inicioSemana = t.Inicio.ToString("yyyy-MM-dd"), tarefa = "Abastecimento", localEstoqueId = t.Loja })
         });
     }
 
@@ -89,6 +89,52 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
         foreach (var a in auto)
             if (!res.Any(r => r.Item1 == a.Item1 && r.Item2 == a.Item2)) res.Add((a.Item1, a.Item2, a.Item3, true));
         return res;
+    }
+
+    /// <summary>Marcações do checklist da loja num período (por dia), com quem marcou.</summary>
+    [HttpGet("checklist")]
+    public async Task<IActionResult> ListarChecklist([FromQuery] Guid empresaId, [FromQuery] Guid localEstoqueId,
+        [FromQuery] DateTime inicio, [FromQuery] DateTime fim, [FromQuery] string tarefa = "Abastecimento", CancellationToken ct = default)
+    {
+        var ini = inicio.Date; var f = fim.Date;
+        var lista = await (from c in db.ChecklistsDia.AsNoTracking()
+                           join u in db.Usuarios.AsNoTracking() on c.UsuarioId equals u.Id into uj
+                           from u in uj.DefaultIfEmpty()
+                           where c.EmpresaId == empresaId && c.LocalEstoqueId == localEstoqueId && c.Tarefa == tarefa
+                               && c.Data >= ini && c.Data <= f
+                           select new { c.Data, c.Itens, usuario = u != null ? u.Nome : null, quando = c.AtualizadoEm ?? c.CriadoEm })
+            .ToListAsync(ct);
+        return Ok(lista.Select(c => new
+        {
+            data = c.Data.ToString("yyyy-MM-dd"),
+            itens = System.Text.Json.JsonSerializer.Deserialize<List<string>>(c.Itens) ?? [],
+            c.usuario, quando = DateTime.SpecifyKind(c.quando, DateTimeKind.Utc)
+        }));
+    }
+
+    /// <summary>Grava as marcações do checklist do dia. Colaborador só marca o dia de hoje; gestor qualquer dia.</summary>
+    [HttpPut("checklist")]
+    public async Task<IActionResult> SalvarChecklist([FromBody] ChecklistRequest req, CancellationToken ct)
+    {
+        var data = req.Data.Date;
+        var gestor = User.IsInRole("Administrador") || User.IsInRole("Gerente");
+        var hojeBrt = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Brt).Date;
+        if (!gestor && data != hojeBrt) return BadRequest(new { mensagem = "Só dá para marcar o checklist de hoje." });
+        var tarefa = string.IsNullOrWhiteSpace(req.Tarefa) ? "Abastecimento" : req.Tarefa;
+        var c = await db.ChecklistsDia.FirstOrDefaultAsync(x => x.EmpresaId == req.EmpresaId
+            && x.LocalEstoqueId == req.LocalEstoqueId && x.Data == data && x.Tarefa == tarefa, ct);
+        if (c is null) { c = ChecklistDia.Criar(req.EmpresaId, req.LocalEstoqueId, data, tarefa); db.ChecklistsDia.Add(c); }
+        c.Marcar(System.Text.Json.JsonSerializer.Serialize(req.Itens ?? []), UsuarioId);
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private static readonly TimeZoneInfo Brt = ResolverBrt();
+    private static TimeZoneInfo ResolverBrt()
+    {
+        foreach (var id in new[] { "America/Sao_Paulo", "E. South America Standard Time" })
+            try { return TimeZoneInfo.FindSystemTimeZoneById(id); } catch { }
+        return TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "BRT", "BRT");
     }
 
     /// <summary>Define (ou remove, se UsuarioId nulo) a responsável por uma tarefa da semana.</summary>
@@ -149,6 +195,7 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
     }
 }
 
+public record ChecklistRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime Data, string? Tarefa, List<string>? Itens);
 public record TarefaSemanaRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime InicioSemana, string Tarefa, Guid? UsuarioId);
 public record EscalaDiaRequest(Guid UsuarioId, DateTime Data, string? Tipo, string? Horario, string? Observacao);
 public record SalvarEscalaRequest(Guid EmpresaId, Guid LocalEstoqueId, List<EscalaDiaRequest> Dias);

@@ -32,3 +32,17 @@ public class EscalaTarefaSemanaConfiguration : IEntityTypeConfiguration<EscalaTa
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class ChecklistDiaConfiguration : IEntityTypeConfiguration<ChecklistDia>
+{
+    public void Configure(EntityTypeBuilder<ChecklistDia> b)
+    {
+        b.ToTable("ChecklistsDia");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Data).HasColumnType("date");
+        b.Property(x => x.Tarefa).HasMaxLength(40).IsRequired();
+        b.Property(x => x.Itens).HasColumnType("nvarchar(max)").IsRequired();
+        b.HasIndex(x => new { x.EmpresaId, x.LocalEstoqueId, x.Data, x.Tarefa }).IsUnique();
+        b.Ignore(x => x.DomainEvents);
+    }
+}

@@ -1476,6 +1476,46 @@ namespace Sistema.Infrastructure.Data.Migrations
                     b.ToTable("PenalidadesAtendimentoWhatsApp");
                 });
 
+            modelBuilder.Entity("Sistema.Domain.Equipe.Entities.ChecklistDia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Itens")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("LocalEstoqueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Tarefa")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "LocalEstoqueId", "Data", "Tarefa")
+                        .IsUnique();
+
+                    b.ToTable("ChecklistsDia", (string)null);
+                });
+
             modelBuilder.Entity("Sistema.Domain.Equipe.Entities.EscalaDia", b =>
                 {
                     b.Property<Guid>("Id")

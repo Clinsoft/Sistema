@@ -1,5 +1,26 @@
 <template>
   <div>
+    <v-expansion-panels class="mb-3" :model-value="orientAberta" @update:model-value="salvarOrient">
+      <v-expansion-panel value="o" elevation="0" class="orient">
+        <v-expansion-panel-title class="py-2">
+          <v-icon icon="mdi-information-outline" color="teal" class="mr-2" size="18" />
+          <b class="text-body-2">Como funciona o abastecimento (leia antes)</b>
+        </v-expansion-panel-title>
+        <v-expansion-panel-text class="text-body-2">
+          <p class="mb-2"><b>Por que existe:</b> colaboradoras observaram que no estoque havia produtos ficando abertos e desorganizados, e não havia como identificar de quem era a responsabilidade. A escala de reposição deixa claras as obrigações de cada uma, sem ninguém ser cobrada pelo que não fez.</p>
+          <p class="mb-2"><b>Você não abastece sozinha.</b> A responsável da semana <b>coordena e garante</b> que a reposição aconteça e marca o checklist. As colegas do turno ajudam sempre que preciso: a colaboração de todas é o que faz o trabalho acontecer. Na semana seguinte outra assume, e você ajuda do mesmo jeito.</p>
+          <p class="mb-1"><b>Horários (responsável abre às 8h):</b></p>
+          <ul class="mb-2 ml-5">
+            <li><b>8h–9h</b> · Abertura, antes do movimento</li>
+            <li><b>10h–12h</b> · Reposição do granel e dos embalados (a colega das 10h ajuda)</li>
+            <li><b>14h–15h30</b> · Validade e estoque</li>
+            <li><b>até 17h30</b> · Fechamento da reposição: estoque organizado e <b>todos os pacotes abertos bem fechados</b></li>
+            <li>Na folga da responsável, quem abrir faz a abertura; a responsável confere no dia seguinte</li>
+          </ul>
+          <p class="mb-0">Marque cada item abaixo ao longo do dia. Dúvidas, fale com a gestão. 💚</p>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
     <div class="d-flex flex-wrap ga-1 mb-2">
       <v-chip v-for="d in diasSem" :key="d.iso" size="small" :variant="d.iso === sel ? 'flat' : 'outlined'"
         :color="corDia(d.iso)" @click="sel = d.iso">
@@ -30,6 +51,13 @@ import { useNotifStore } from '@/stores/notif'
 const props = defineProps<{ lojaId: string | null; inicioSemana: string }>()
 const auth = useAuthStore()
 const notif = useNotifStore()
+// Orientação aberta na 1ª vez; depois lembra a escolha (por navegador)
+const ORIENT_KEY = 'checklistOrientFechada'
+const orientAberta = ref<string | undefined>((() => { try { return localStorage.getItem(ORIENT_KEY) ? undefined : 'o' } catch { return 'o' } })())
+function salvarOrient(v: any) {
+  orientAberta.value = v ?? undefined
+  try { v ? localStorage.removeItem(ORIENT_KEY) : localStorage.setItem(ORIENT_KEY, '1') } catch { /* sem storage */ }
+}
 const ehGestor = computed(() => ['Administrador', 'Gerente'].includes(auth.usuario?.role ?? ''))
 
 // Rotina de abastecimento e reposição (Manual de Operação EcoGranel — Abastecimento e FEFO).
@@ -121,4 +149,5 @@ onMounted(() => {
 
 <style scoped>
 .ck :deep(.v-label) { font-size: 13px; opacity: 1; }
+.orient { border: 1px solid rgba(0,128,128,.3); background: rgba(0,128,128,.05); }
 </style>

@@ -46,3 +46,18 @@ public class ChecklistDiaConfiguration : IEntityTypeConfiguration<ChecklistDia>
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class EscalaAceiteConfiguration : IEntityTypeConfiguration<EscalaAceite>
+{
+    public void Configure(EntityTypeBuilder<EscalaAceite> b)
+    {
+        b.ToTable("EscalaAceites");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Hash).HasMaxLength(64).IsRequired();
+        b.Property(x => x.Resumo).HasColumnType("nvarchar(max)").IsRequired();
+        b.Property(x => x.Ip).HasMaxLength(64);
+        b.Property(x => x.UserAgent).HasMaxLength(300);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Ano, x.Mes });
+        b.Ignore(x => x.DomainEvents);
+    }
+}

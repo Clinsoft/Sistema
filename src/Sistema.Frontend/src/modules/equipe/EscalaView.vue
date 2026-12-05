@@ -72,7 +72,14 @@
                 </td>
               </tr>
               <tr v-for="c in colaboradores" :key="c.id">
-                <td class="col-nome font-weight-medium">{{ c.nome }}</td>
+                <td class="col-nome font-weight-medium">
+                  {{ c.nome }}
+                  <div v-if="ehGestor && aceiteDe(c.id)" class="mt-1">
+                    <v-chip size="x-small" :color="corAceite(aceiteDe(c.id)!.situacao)" variant="tonal">
+                      {{ textoAceite(aceiteDe(c.id)!) }}
+                    </v-chip>
+                  </div>
+                </td>
                 <td v-for="d in diasSemana" :key="d.iso" :class="{ hoje: d.iso === hojeIso }">
                   <div class="cel" :class="[classe(dia(c.id, d.iso)), { edit: ehGestor }]" @click="abrir(c, d)">
                     <template v-if="dia(c.id, d.iso)">
@@ -208,6 +215,23 @@ const somar = (s: string, n: number) => { const d = parse(s); d.setDate(d.getDat
 const tarefaSemana = computed(() => tarefas.value.find(t => t.inicioSemana === diasSemana.value[0].iso))
 const abastecedora = computed(() => colaboradores.value.find(c => c.id === tarefaSemana.value?.usuarioId) ?? null)
 const abastecedoraAuto = computed(() => !!tarefaSemana.value?.auto)
+type Aceite = { usuarioId: string; situacao: string; aceitoEm: string | null; ip: string | null }
+const aceites = ref<Aceite[]>([])
+const mesRef = computed(() => parse(diasSemana.value[3].iso))   // quarta define o mês da semana
+const aceiteDe = (uid: string) => aceites.value.find(a => a.usuarioId === uid)
+const corAceite = (s: string) => s === 'Aceito' ? 'green' : s === 'Alterada' ? 'orange' : 'red'
+const textoAceite = (a: Aceite) => {
+  const mes = mesRef.value.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')
+  if (a.situacao === 'Aceito') return `Ciente (${mes}) ${new Date(a.aceitoEm!).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
+  return a.situacao === 'Alterada' ? `Escala alterada — aceite pendente (${mes})` : `Aceite pendente (${mes})`
+}
+async function carregarAceites() {
+  if (!ehGestor.value || !lojaId.value) return
+  try {
+    aceites.value = (await api.get('/escala/aceite', { params: { empresaId: auth.empresaId, localEstoqueId: lojaId.value,
+      ano: mesRef.value.getFullYear(), mes: mesRef.value.getMonth() + 1 } })).data
+  } catch { aceites.value = [] }
+}
 async function trocarAbastecedora(uid: string | null) {
   try {
     await api.put('/escala/tarefa', { empresaId: auth.empresaId, localEstoqueId: lojaId.value,
@@ -272,6 +296,7 @@ async function carregar() {
     colaboradores.value = r.data.colaboradores
     dias.value = r.data.dias
     tarefas.value = r.data.tarefas ?? []
+    carregarAceites()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao carregar a escala.') }
   finally { carregando.value = false }
 }

@@ -8,14 +8,14 @@
         </v-expansion-panel-title>
         <v-expansion-panel-text class="text-body-2">
           <p class="mb-2"><b>Por que existe:</b> colaboradoras observaram que no estoque havia produtos ficando abertos e desorganizados, e não havia como identificar de quem era a responsabilidade. A escala de reposição deixa claras as obrigações de cada uma, sem ninguém ser cobrada pelo que não fez.</p>
-          <p class="mb-2"><b>Você não abastece sozinha.</b> A responsável da semana <b>coordena e garante</b> que a reposição aconteça e marca o checklist. As colegas do turno ajudam sempre que preciso: a colaboração de todas é o que faz o trabalho acontecer. Na semana seguinte outra assume, e você ajuda do mesmo jeito.</p>
-          <p class="mb-1"><b>Horários (responsável abre às 8h):</b></p>
+          <p class="mb-2"><b>Você não abastece sozinha.</b> A reposição faz parte das atividades de todas as atendentes. A escala só define <b>de quem é a vez</b> de cuidar dela na semana e de marcar o checklist — não há chefia nem comando sobre as colegas, todas têm a mesma função. As colegas do turno se ajudam sempre que preciso: a colaboração de todas é o que faz o trabalho acontecer. Na semana seguinte é a vez de outra, e você ajuda do mesmo jeito.</p>
+          <p class="mb-1"><b>Horários (quem está na vez abre às 8h):</b></p>
           <ul class="mb-2 ml-5">
             <li><b>8h–9h</b> · Abertura, antes do movimento</li>
             <li><b>10h–12h</b> · Reposição do granel e dos embalados (a colega das 10h ajuda)</li>
             <li><b>14h–15h30</b> · Validade e estoque</li>
             <li><b>até 17h30</b> · Fechamento da reposição: estoque organizado e <b>todos os pacotes abertos bem fechados</b></li>
-            <li>Na folga da responsável, quem abrir faz a abertura; a responsável confere no dia seguinte</li>
+            <li>Na folga de quem está na vez, quem abrir faz a abertura; quem está na vez confere no dia seguinte</li>
           </ul>
           <p class="mb-0">Marque cada item abaixo ao longo do dia. Dúvidas, fale com a gestão. 💚</p>
         </v-expansion-panel-text>

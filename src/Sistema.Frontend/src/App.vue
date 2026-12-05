@@ -430,11 +430,8 @@ import { useNotifStore } from '@/stores/notif'
 import { useUiStore } from '@/stores/ui'
 import { useAssinaturaStore } from '@/stores/assinatura'
 import { storeToRefs } from 'pinia'
-<<<<<<< ours
 import { branding } from '@/branding'
-=======
 import AceiteEscalaDialog from '@/modules/equipe/AceiteEscalaDialog.vue'
->>>>>>> theirs
 
 const auth = useAuthStore()
 const notif = useNotifStore()

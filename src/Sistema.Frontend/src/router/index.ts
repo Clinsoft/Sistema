@@ -108,6 +108,8 @@ const router = createRouter({
       meta: { titulo: 'Premiação por Desempenho' } },
     { path: '/desempenho/meu', component: () => import('@/modules/desempenho/MeuDesempenhoView.vue'),
       meta: { titulo: 'Meu Desempenho' } },
+    { path: '/equipe/escala', component: () => import('@/modules/equipe/EscalaView.vue'),
+      meta: { titulo: 'Escala de Trabalho' } },
     { path: '/desempenho/aceites', component: () => import('@/modules/desempenho/AceitesPremiacaoView.vue'),
       meta: { titulo: 'Aceites da Premiação' } },
     { path: '/relatorios/historico-faturamento', component: () => import('@/modules/relatorios/HistoricoFaturamentoView.vue'),
@@ -222,7 +224,7 @@ const GATES: { p: string; r: string }[] = [
 // Rotas que o perfil "Atendente" pode acessar (o resto é bloqueado por URL também).
 const ROTAS_ATENDENTE = [
   '/pdv', '/pdv/vendas', '/pdv/sessoes', '/pdv/entregas',
-  '/desempenho/meu',
+  '/desempenho/meu', '/equipe/escala',
   '/cadastros/clientes',
   '/compras/requisicoes',
   '/tutoriais',

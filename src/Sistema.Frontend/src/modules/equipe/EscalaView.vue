@@ -24,6 +24,9 @@
           <v-btn size="small" variant="tonal" @click="irHoje">Hoje</v-btn>
         </div>
         <v-spacer />
+        <v-btn v-if="ehGestor" size="small" color="primary" variant="flat" prepend-icon="mdi-auto-fix" @click="abrirGerar">
+          Gerar / refazer escala
+        </v-btn>
         <v-btn v-if="ehGestor" size="small" variant="tonal" prepend-icon="mdi-content-copy" @click="copiarAnterior">
           Copiar semana anterior
         </v-btn>
@@ -135,6 +138,32 @@
         </v-list>
       </v-card>
     </template>
+
+    <!-- ── Gerar / refazer ── -->
+    <v-dialog v-model="dlgGerar" max-width="480">
+      <v-card>
+        <v-card-title>Gerar / refazer escala</v-card-title>
+        <v-card-text>
+          <p class="text-body-2 mb-3">
+            O sistema monta a escala 5x2 com as atendentes ativas desta loja, continuando o rodízio dos dias anteriores
+            (duplas de domingo, folgas, fim de semana livre, abre/meio/fecha). Use também quando alguém entrar ou sair:
+            refaz só a partir da data escolhida. A escala gerada automaticamente sai todo dia 10 dos meses ímpares (2 meses à frente).
+          </p>
+          <div class="d-flex ga-3">
+            <v-text-field v-model="gerarIni" type="date" label="A partir de" density="compact" />
+            <v-text-field v-model="gerarFim" type="date" label="Até" density="compact" />
+          </div>
+          <v-alert type="warning" variant="tonal" density="compact">
+            Os dias desse período serão substituídos (inclusive ajustes feitos à mão). As colaboradoras vão precisar dar um novo aceite.
+          </v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="dlgGerar = false">Cancelar</v-btn>
+          <v-btn color="primary" variant="flat" :loading="gerando" @click="gerar">Gerar</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <!-- ── Editor do dia ── -->
     <v-dialog v-model="dlg" max-width="460">
@@ -335,6 +364,28 @@ async function salvarDia(limpar: boolean) {
     await carregar()
   } catch (err: any) { notif.erro(err?.response?.data?.mensagem ?? 'Erro ao salvar.') }
   finally { salvando.value = false }
+}
+const dlgGerar = ref(false)
+const gerando = ref(false)
+const gerarIni = ref('')
+const gerarFim = ref('')
+function abrirGerar() {
+  const amanha = new Date(); amanha.setDate(amanha.getDate() + 1)
+  const fim = new Date(amanha.getFullYear(), amanha.getMonth() + 2, 0)
+  gerarIni.value = iso(amanha); gerarFim.value = iso(fim)
+  dlgGerar.value = true
+}
+async function gerar() {
+  if (!gerarIni.value || !gerarFim.value) return
+  gerando.value = true
+  try {
+    const r = await api.post('/escala/gerar', { empresaId: auth.empresaId, localEstoqueId: lojaId.value,
+      inicio: gerarIni.value, fim: gerarFim.value })
+    notif.ok(`Escala gerada: ${r.data.dias} dias.` + (r.data.avisos?.length ? ' Atenção: ' + r.data.avisos.join(' ') : ''))
+    dlgGerar.value = false
+    await carregar()
+  } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao gerar a escala.') }
+  finally { gerando.value = false }
 }
 async function copiarAnterior() {
   if (!lojaId.value) return

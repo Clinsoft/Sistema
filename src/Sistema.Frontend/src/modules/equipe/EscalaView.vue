@@ -47,7 +47,7 @@
             @click="verChecklist = !verChecklist">Checklist</v-btn>
         </v-card-text>
         <v-expand-transition>
-          <div v-if="verChecklist" class="px-4 pb-3"><ChecklistAbastecimento /></div>
+          <div v-if="verChecklist" class="px-4 pb-3"><ChecklistAbastecimento :loja-id="lojaId" :inicio-semana="diasSemana[0].iso" /></div>
         </v-expand-transition>
       </v-card>
 
@@ -107,7 +107,7 @@
             <v-icon icon="mdi-basket-fill" />
             <b>Você é a responsável pelo abastecimento na semana de {{ fmt(t.inicioSemana) }} a {{ fmt(somar(t.inicioSemana, 6)) }}</b>
           </div>
-          <ChecklistAbastecimento />
+          <ChecklistAbastecimento :loja-id="t.localEstoqueId" :inicio-semana="t.inicioSemana" />
         </v-card-text>
       </v-card>
       <v-card variant="outlined" max-width="640">
@@ -179,7 +179,7 @@ const colaboradores = ref<{ id: string; nome: string }[]>([])
 const dias = ref<Dia[]>([])
 const minha = ref<Dia[]>([])
 const tarefas = ref<{ inicioSemana: string; usuarioId: string; auto: boolean }[]>([])
-const minhasTarefas = ref<{ inicioSemana: string }[]>([])
+const minhasTarefas = ref<{ inicioSemana: string; localEstoqueId: string }[]>([])
 const verChecklist = ref(false)
 
 const presets = [

@@ -225,6 +225,21 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
         return Ok(res);
     }
 
+    /// <summary>Gera (ou refaz) a escala da loja no período, continuando o rodízio dos dias anteriores.
+    /// Use ao trocar de colaboradora: refaz só dali para frente.</summary>
+    [HttpPost("gerar")]
+    [Authorize(Roles = "Administrador,Gerente")]
+    public async Task<IActionResult> Gerar([FromBody] GerarEscalaRequest req,
+        [FromServices] Sistema.Infrastructure.Equipe.GeradorEscalaService gerador, CancellationToken ct)
+    {
+        try
+        {
+            var r = await gerador.GerarAsync(req.EmpresaId, req.LocalEstoqueId, req.Inicio, req.Fim, ct);
+            return Ok(new { r.Dias, r.Semanas, r.Avisos });
+        }
+        catch (InvalidOperationException ex) { return BadRequest(new { mensagem = ex.Message }); }
+    }
+
     /// <summary>Define (ou remove, se UsuarioId nulo) a responsável por uma tarefa da semana.</summary>
     [HttpPut("tarefa")]
     [Authorize(Roles = "Administrador,Gerente")]
@@ -283,6 +298,7 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
     }
 }
 
+public record GerarEscalaRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime Inicio, DateTime Fim);
 public record AceiteEscalaRequest(Guid EmpresaId, int Ano, int Mes, string Hash);
 public record ChecklistRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime Data, string? Tarefa, List<string>? Itens);
 public record TarefaSemanaRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime InicioSemana, string Tarefa, Guid? UsuarioId);

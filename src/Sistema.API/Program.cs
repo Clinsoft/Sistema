@@ -161,6 +161,11 @@ app.UseHangfireDashboard("/jobs", new DashboardOptions
 var tzBrasil = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 var optsBR = new RecurringJobOptions { TimeZone = tzBrasil };
 
+RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.GerarEscalaJob>(
+    "escala-gerar-bimestral",
+    job => job.ExecutarAsync(),
+    "0 6 10 * *", optsBR);   // dia 10, 06:00 BRT (o job só age nos meses ímpares)
+
 RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.EstoqueAlertaJob>(
     "estoque-alerta-minimo",
     job => job.ExecutarAsync(),

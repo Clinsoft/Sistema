@@ -100,11 +100,49 @@
         </div>
       </v-card>
 
-      <div class="d-flex flex-wrap ga-3 mt-3 text-caption">
-        <span class="leg abre">Abre (8h)</span><span class="leg meio">Meio (10h)</span>
-        <span class="leg fecha">Fecha (21h)</span><span class="leg dom">Domingo / outros</span>
-        <span class="leg folga">Folga</span><span class="leg feriado">Feriado</span>
+      <!-- Horários -->
+      <div class="text-subtitle-1 font-weight-bold mt-6 mb-2">Horários</div>
+      <div class="cards-h">
+        <div class="ch abre"><b>ABRE</b><div>8h–12h / 14h–18h</div><small>almoço 12h às 14h</small></div>
+        <div class="ch meio"><b>MEIO</b><div>10h–14h / 16h–20h</div><small>almoço 14h às 16h</small></div>
+        <div class="ch fecha"><b>FECHA</b><div>11h–16h / 18h–21h</div><small>intervalo 16h às 18h</small></div>
+        <div class="ch dom"><b>DOMINGO</b><div>8h–14h</div><small>pausa de 15 min, cada uma num horário</small></div>
       </div>
+
+      <!-- Rodízio -->
+      <div class="text-subtitle-1 font-weight-bold mt-6 mb-2">Rodízio por semana (segunda a sábado)</div>
+      <v-card variant="outlined">
+        <div style="overflow-x:auto">
+          <table class="esc rod">
+            <thead>
+              <tr><th class="col-dia">Semana</th>
+                <th v-for="c in colaboradores" :key="c.id">{{ primeiroNome(c.nome) }}</th>
+                <th>Abastecimento</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in resumo.semanas" :key="s.ini" :class="{ hoje: s.ini === diasSemana[0].iso }">
+                <td class="col-dia font-weight-bold">{{ s.rot }}</td>
+                <td v-for="c in colaboradores" :key="c.id">{{ s.papeis[c.id] ?? '—' }}</td>
+                <td>{{ nomeDe(s.abast) }}</td>
+              </tr>
+              <tr v-if="!resumo.semanas.length"><td :colspan="2 + colaboradores.length" class="text-medium-emphasis">Sem escala lançada nas próximas semanas.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </v-card>
+
+      <!-- Regras -->
+      <div class="text-subtitle-1 font-weight-bold mt-6 mb-2">Regras</div>
+      <ul class="regras">
+        <li v-if="resumo.fds.length">Fim de semana livre (sábado + domingo): {{ resumo.fds.join(', ') }}.</li>
+        <li v-if="resumo.domingos.length">Domingos: {{ resumo.domingos.join(' · ') }}.</li>
+        <li>Cada funcionária tem 2 folgas por semana; fora o fim de semana livre, nunca em dias seguidos. Os feriados 25/12 e 1º/01 são descanso a mais.</li>
+        <li>Quem fecha às 21h não abre às 8h no dia seguinte. Quem fecha no sábado não trabalha no domingo.</li>
+        <li>Abastecimento e reposição: a responsável cuida da semana toda e segue o checklist (padrão: quem abre a loja).</li>
+        <li>24/12 e 31/12: loja até 18h, todas entram às 8h, almoço escalonado (sempre 2 na loja).</li>
+        <li>Domingo: pausas de 15 min em horários diferentes, a loja nunca fica sozinha.</li>
+        <li>A escala do mês precisa do aceite de cada colaboradora no sistema; se for alterada, ela confirma de novo.</li>
+      </ul>
     </template>
 
     <!-- ── Minha escala ── -->
@@ -316,6 +354,41 @@ const alertas = computed(() => {
   return out
 })
 
+// ── resumo (rodízio, fim de semana livre, domingos) das próximas 5 semanas ──
+type Resumo = { semanas: { ini: string; rot: string; papeis: Record<string, string>; abast: string | null }[]; fds: string[]; domingos: string[] }
+const resumo = ref<Resumo>({ semanas: [], fds: [], domingos: [] })
+const nomeDe = (id: string | null) => id ? primeiroNome(colaboradores.value.find(c => c.id === id)?.nome ?? '—') : '—'
+async function carregarResumo() {
+  if (!lojaId.value) return
+  const ini = diasSemana.value[0].iso
+  const fim = somar(ini, 34)
+  try {
+    const r = await api.get('/escala', { params: { empresaId: auth.empresaId, localEstoqueId: lojaId.value, inicio: ini, fim } })
+    const ds: Dia[] = r.data.dias; const tf: any[] = r.data.tarefas ?? []
+    const m = new Map<string, Dia>(); ds.forEach(d => m.set(`${d.usuarioId}|${d.data}`, d))
+    const cols: { id: string; nome: string }[] = r.data.colaboradores
+    const out: Resumo = { semanas: [], fds: [], domingos: [] }
+    for (let k = 0; k < 5; k++) {
+      const w = somar(ini, 7 * k)
+      if (!ds.some(d => d.data >= w && d.data <= somar(w, 6))) continue
+      const papeis: Record<string, string> = {}
+      for (const c of cols) {
+        const cont: Record<string, number> = {}
+        for (let i = 1; i <= 6; i++) { const cl = classe(m.get(`${c.id}|${somar(w, i)}`)); if (cl) cont[cl] = (cont[cl] ?? 0) + 1 }
+        const top = Object.entries(cont).filter(([k2]) => ['abre', 'meio', 'fecha'].includes(k2)).sort((a, b) => b[1] - a[1])[0]
+        papeis[c.id] = top && top[1] >= 3 ? ({ abre: 'Abre 8h', meio: 'Entra 10h', fecha: 'Fecha 21h' } as any)[top[0]] : 'Cobertura'
+        const sab = somar(w, 6)
+        if (m.get(`${c.id}|${sab}`)?.tipo === 'Folga' && m.get(`${c.id}|${somar(sab, 1)}`)?.tipo === 'Folga')
+          out.fds.push(`${primeiroNome(c.nome)} ${fmt(sab)}–${fmt(somar(sab, 1))}`)
+      }
+      const dom = cols.filter(c => m.get(`${c.id}|${w}`)?.tipo === 'Trabalho').map(c => primeiroNome(c.nome))
+      if (dom.length) out.domingos.push(`${fmt(w)} ${dom.join(' e ')}`)
+      out.semanas.push({ ini: w, rot: `${fmt(w)} a ${fmt(somar(w, 6))}`, papeis, abast: tf.find(t => t.inicioSemana === w)?.usuarioId ?? null })
+    }
+    resumo.value = out
+  } catch { resumo.value = { semanas: [], fds: [], domingos: [] } }
+}
+
 async function carregar() {
   if (!lojaId.value) return
   carregando.value = true
@@ -327,6 +400,7 @@ async function carregar() {
     dias.value = r.data.dias
     tarefas.value = r.data.tarefas ?? []
     carregarAceites()
+    carregarResumo()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao carregar a escala.') }
   finally { carregando.value = false }
 }
@@ -430,4 +504,10 @@ onMounted(() => { if (ehAtendente.value) aba.value = 'minha'; carregar() })
 .folga, .leg.folga { background: #eef0ec; color: #6b7569; }
 .feriado, .leg.feriado { background: #fbe3e3; color: #a12f2f; }
 .leg { border-radius: 4px; padding: 2px 8px; }
+.cards-h { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.ch { border-radius: 10px; padding: 12px 14px; font-size: 15px; line-height: 1.5; }
+.ch b { font-size: 12px; letter-spacing: .06em; display: block; }
+.ch small { font-size: 12px; opacity: .85; }
+.rod td, .rod th { padding: 10px 12px; font-size: 14px; }
+.regras { padding-left: 20px; max-width: 900px; line-height: 1.7; font-size: 14px; }
 </style>

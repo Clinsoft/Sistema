@@ -36,9 +36,11 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
             .OrderBy(u => u.Nome)
             .Select(u => new { u.Id, u.Nome, u.Cargo })
             .ToListAsync(ct);
+        var tarefas = (await Abastecimento(empresaId, ini, f, ct)).Where(t => t.Loja == localEstoqueId).ToList();
         return Ok(new
         {
             colaboradores,
+            tarefas = tarefas.Select(t => new { inicioSemana = t.Inicio.ToString("yyyy-MM-dd"), tarefa = "Abastecimento", t.UsuarioId, t.Auto }),
             dias = dias.Select(d => new { d.UsuarioId, data = d.data.ToString("yyyy-MM-dd"), d.Tipo, d.Horario, d.Observacao })
         });
     }
@@ -56,7 +58,52 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
                           orderby e.Data
                           select new { e.Data, e.Tipo, e.Horario, e.Observacao, loja = l.Nome })
             .ToListAsync(ct);
-        return Ok(dias.Select(d => new { data = d.Data.ToString("yyyy-MM-dd"), d.Tipo, d.Horario, d.Observacao, d.loja }));
+        var tarefas = (await Abastecimento(empresaId, ini, f, ct)).Where(t => t.UsuarioId == uid).ToList();
+        return Ok(new
+        {
+            dias = dias.Select(d => new { data = d.Data.ToString("yyyy-MM-dd"), d.Tipo, d.Horario, d.Observacao, d.loja }),
+            tarefas = tarefas.Select(t => new { inicioSemana = t.Inicio.ToString("yyyy-MM-dd"), tarefa = "Abastecimento" })
+        });
+    }
+
+    /// <summary>Responsável pelo abastecimento por (loja, semana): a escolhida pelo gestor ou, se não houver,
+    /// quem mais ABRE a loja (entra às 8h) de segunda a sábado naquela semana.</summary>
+    private async Task<List<(Guid Loja, DateTime Inicio, Guid UsuarioId, bool Auto)>> Abastecimento(
+        Guid empresaId, DateTime ini, DateTime f, CancellationToken ct)
+    {
+        var de = ini.AddDays(-(int)ini.DayOfWeek);           // domingo da 1ª semana
+        var ate = f.AddDays(6 - (int)f.DayOfWeek);           // sábado da última
+        var explicitas = await db.EscalasTarefaSemana.AsNoTracking()
+            .Where(t => t.EmpresaId == empresaId && t.Tarefa == "Abastecimento" && t.InicioSemana >= de && t.InicioSemana <= ate)
+            .Select(t => new { t.LocalEstoqueId, t.InicioSemana, t.UsuarioId }).ToListAsync(ct);
+        var dias = await db.EscalasDia.AsNoTracking()
+            .Where(x => x.EmpresaId == empresaId && x.Data >= de && x.Data <= ate && x.Tipo == "Trabalho")
+            .Select(x => new { x.LocalEstoqueId, x.UsuarioId, x.Data, x.Horario }).ToListAsync(ct);
+        var auto = dias
+            .Where(d => d.Data.DayOfWeek != DayOfWeek.Sunday && d.Horario != null
+                && (d.Horario.StartsWith("8h") || d.Horario.StartsWith("08")) && d.Horario.Contains('/'))
+            .GroupBy(d => (d.LocalEstoqueId, Inicio: d.Data.AddDays(-(int)d.Data.DayOfWeek)))
+            .Select(g => (g.Key.LocalEstoqueId, g.Key.Inicio,
+                g.GroupBy(x => x.UsuarioId).OrderByDescending(x => x.Count()).First().Key));
+        var res = explicitas.Select(e => (e.LocalEstoqueId, e.InicioSemana, e.UsuarioId, false)).ToList();
+        foreach (var a in auto)
+            if (!res.Any(r => r.Item1 == a.Item1 && r.Item2 == a.Item2)) res.Add((a.Item1, a.Item2, a.Item3, true));
+        return res;
+    }
+
+    /// <summary>Define (ou remove, se UsuarioId nulo) a responsável por uma tarefa da semana.</summary>
+    [HttpPut("tarefa")]
+    [Authorize(Roles = "Administrador,Gerente")]
+    public async Task<IActionResult> SalvarTarefa([FromBody] TarefaSemanaRequest req, CancellationToken ct)
+    {
+        var ini = req.InicioSemana.Date;
+        var t = await db.EscalasTarefaSemana.FirstOrDefaultAsync(x => x.EmpresaId == req.EmpresaId
+            && x.LocalEstoqueId == req.LocalEstoqueId && x.InicioSemana == ini && x.Tarefa == req.Tarefa, ct);
+        if (req.UsuarioId is null) { if (t is not null) db.EscalasTarefaSemana.Remove(t); }
+        else if (t is null) db.EscalasTarefaSemana.Add(EscalaTarefaSemana.Criar(req.EmpresaId, req.LocalEstoqueId, ini, req.Tarefa, req.UsuarioId.Value));
+        else t.Trocar(req.UsuarioId.Value);
+        await db.SaveChangesAsync(ct);
+        return NoContent();
     }
 
     /// <summary>Grava (upsert) vários dias. Tipo vazio/nulo = apaga o dia.</summary>
@@ -102,5 +149,6 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
     }
 }
 
+public record TarefaSemanaRequest(Guid EmpresaId, Guid LocalEstoqueId, DateTime InicioSemana, string Tarefa, Guid? UsuarioId);
 public record EscalaDiaRequest(Guid UsuarioId, DateTime Data, string? Tipo, string? Horario, string? Observacao);
 public record SalvarEscalaRequest(Guid EmpresaId, Guid LocalEstoqueId, List<EscalaDiaRequest> Dias);

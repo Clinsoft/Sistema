@@ -19,3 +19,16 @@ public class EscalaDiaConfiguration : IEntityTypeConfiguration<EscalaDia>
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class EscalaTarefaSemanaConfiguration : IEntityTypeConfiguration<EscalaTarefaSemana>
+{
+    public void Configure(EntityTypeBuilder<EscalaTarefaSemana> b)
+    {
+        b.ToTable("EscalasTarefaSemana");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.InicioSemana).HasColumnType("date");
+        b.Property(x => x.Tarefa).HasMaxLength(40).IsRequired();
+        b.HasIndex(x => new { x.EmpresaId, x.LocalEstoqueId, x.InicioSemana, x.Tarefa }).IsUnique();
+        b.Ignore(x => x.DomainEvents);
+    }
+}

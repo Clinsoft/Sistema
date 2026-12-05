@@ -29,6 +29,28 @@
         </v-btn>
       </div>
 
+      <v-card variant="tonal" color="teal" class="mb-3">
+        <v-card-text class="d-flex flex-wrap align-center ga-3 py-2">
+          <v-icon icon="mdi-basket-fill" />
+          <div>
+            <div class="text-caption">Abastecimento e reposição da semana</div>
+            <div class="text-subtitle-1 font-weight-bold">
+              {{ abastecedora?.nome ?? 'Ninguém definido' }}
+              <span v-if="abastecedoraAuto" class="text-caption font-weight-regular">(automático: quem abre a loja)</span>
+            </div>
+          </div>
+          <v-spacer />
+          <v-select v-if="ehGestor" :model-value="abastecedora?.id ?? null" :items="colaboradores" item-title="nome" item-value="id"
+            label="Trocar responsável" density="compact" hide-details clearable style="max-width:260px"
+            @update:model-value="trocarAbastecedora" />
+          <v-btn size="small" variant="text" :prepend-icon="verChecklist ? 'mdi-chevron-up' : 'mdi-format-list-checks'"
+            @click="verChecklist = !verChecklist">Checklist</v-btn>
+        </v-card-text>
+        <v-expand-transition>
+          <div v-if="verChecklist" class="px-4 pb-3"><ChecklistAbastecimento /></div>
+        </v-expand-transition>
+      </v-card>
+
       <v-alert v-for="a in alertas" :key="a" type="warning" variant="tonal" density="compact" class="mb-2">{{ a }}</v-alert>
 
       <v-card variant="outlined">
@@ -79,9 +101,18 @@
 
     <!-- ── Minha escala ── -->
     <template v-else>
+      <v-card v-for="t in minhasTarefas" :key="t.inicioSemana" variant="tonal" color="teal" max-width="640" class="mb-3">
+        <v-card-text>
+          <div class="d-flex align-center ga-2 mb-2">
+            <v-icon icon="mdi-basket-fill" />
+            <b>Você é a responsável pelo abastecimento na semana de {{ fmt(t.inicioSemana) }} a {{ fmt(somar(t.inicioSemana, 6)) }}</b>
+          </div>
+          <ChecklistAbastecimento />
+        </v-card-text>
+      </v-card>
       <v-card variant="outlined" max-width="640">
         <v-list density="comfortable">
-          <v-list-item v-if="!minha.length" :title="carregando ? 'Carregando…' : 'Nenhuma escala lançada para você nos próximos 30 dias.'" />
+          <v-list-item v-if="!minha.length" :title="carregando ? 'Carregando…' : 'Nenhuma escala lançada para você nos próximos 14 dias.'" />
           <v-list-item v-for="m in minha" :key="m.data" :class="{ 'bg-green-lighten-5': m.data === hojeIso }">
             <template #prepend>
               <div class="mr-4 text-center" style="width:54px">
@@ -132,6 +163,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
+import ChecklistAbastecimento from './ChecklistAbastecimento.vue'
 
 interface Dia { usuarioId?: string; data: string; tipo: string; horario?: string | null; observacao?: string | null; loja?: string }
 const auth = useAuthStore()
@@ -146,6 +178,9 @@ const salvando = ref(false)
 const colaboradores = ref<{ id: string; nome: string }[]>([])
 const dias = ref<Dia[]>([])
 const minha = ref<Dia[]>([])
+const tarefas = ref<{ inicioSemana: string; usuarioId: string; auto: boolean }[]>([])
+const minhasTarefas = ref<{ inicioSemana: string }[]>([])
+const verChecklist = ref(false)
 
 const presets = [
   { nome: 'Abre 8h', horario: '8h–12h / 14h–18h', cor: 'green' },
@@ -168,6 +203,19 @@ const diasSemana = computed(() => Array.from({ length: 7 }, (_, i) => {
   return { iso: iso(d), semana: SEM[i], rotulo: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` }
 }))
 const tituloSemana = computed(() => `${diasSemana.value[0].rotulo} a ${diasSemana.value[6].rotulo}/${diasSemana.value[6].iso.slice(0, 4)}`)
+const fmt = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`
+const somar = (s: string, n: number) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d) }
+const tarefaSemana = computed(() => tarefas.value.find(t => t.inicioSemana === diasSemana.value[0].iso))
+const abastecedora = computed(() => colaboradores.value.find(c => c.id === tarefaSemana.value?.usuarioId) ?? null)
+const abastecedoraAuto = computed(() => !!tarefaSemana.value?.auto)
+async function trocarAbastecedora(uid: string | null) {
+  try {
+    await api.put('/escala/tarefa', { empresaId: auth.empresaId, localEstoqueId: lojaId.value,
+      inicioSemana: diasSemana.value[0].iso, tarefa: 'Abastecimento', usuarioId: uid })
+    notif.ok(uid ? 'Responsável pelo abastecimento definida.' : 'Voltou para o automático (quem abre).')
+    await carregar()
+  } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao salvar.') }
+}
 function mudarSemana(n: number) { const d = new Date(inicioSemana.value); d.setDate(d.getDate() + 7 * n); inicioSemana.value = d }
 function irHoje() { inicioSemana.value = domingoDe(new Date()) }
 
@@ -223,16 +271,18 @@ async function carregar() {
       inicio: diasSemana.value[0].iso, fim: diasSemana.value[6].iso } })
     colaboradores.value = r.data.colaboradores
     dias.value = r.data.dias
+    tarefas.value = r.data.tarefas ?? []
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao carregar a escala.') }
   finally { carregando.value = false }
 }
 async function carregarMinha() {
   carregando.value = true
   try {
-    const ini = new Date(); const fim = new Date(); fim.setDate(fim.getDate() + 30)
+    const ini = new Date(); const fim = new Date(); fim.setDate(fim.getDate() + 13)
     const r = await api.get('/escala/minha', { params: { empresaId: auth.empresaId, inicio: iso(ini), fim: iso(fim) } })
-    minha.value = r.data
-  } catch { minha.value = [] }
+    minha.value = r.data.dias ?? []
+    minhasTarefas.value = r.data.tarefas ?? []
+  } catch { minha.value = []; minhasTarefas.value = [] }
   finally { carregando.value = false }
 }
 

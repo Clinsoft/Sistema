@@ -1522,6 +1522,42 @@ namespace Sistema.Infrastructure.Data.Migrations
                     b.ToTable("EscalasDia", (string)null);
                 });
 
+            modelBuilder.Entity("Sistema.Domain.Equipe.Entities.EscalaTarefaSemana", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("InicioSemana")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("LocalEstoqueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Tarefa")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "LocalEstoqueId", "InicioSemana", "Tarefa")
+                        .IsUnique();
+
+                    b.ToTable("EscalasTarefaSemana", (string)null);
+                });
+
             modelBuilder.Entity("Sistema.Domain.Estoque.Entities.AlertaValidade", b =>
                 {
                     b.Property<Guid>("Id")

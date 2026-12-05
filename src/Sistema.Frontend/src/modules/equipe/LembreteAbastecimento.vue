@@ -5,7 +5,7 @@
         <v-icon icon="mdi-basket-fill" color="teal" /> Semana de abastecimento
       </v-card-title>
       <v-card-text>
-        Esta semana ({{ periodo }}) <b>você é a responsável pelo abastecimento e reposição</b> da loja.
+        Esta semana ({{ periodo }}) <b>é a sua vez do abastecimento e reposição</b> da loja. As colegas do turno ajudam — é trabalho de equipe.
         Siga o checklist todos os dias e marque o que for feito.
       </v-card-text>
       <v-card-actions>

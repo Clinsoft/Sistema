@@ -36,7 +36,7 @@
         <v-card-text class="d-flex flex-wrap align-center ga-3 py-2">
           <v-icon icon="mdi-basket-fill" />
           <div>
-            <div class="text-caption">Abastecimento e reposição da semana</div>
+            <div class="text-caption">Vez do abastecimento e reposição</div>
             <div class="text-subtitle-1 font-weight-bold">
               {{ abastecedora?.nome ?? 'Ninguém definido' }}
               <span v-if="abastecedoraAuto" class="text-caption font-weight-regular">(automático: quem abre a loja)</span>
@@ -44,7 +44,7 @@
           </div>
           <v-spacer />
           <v-select v-if="ehGestor" :model-value="abastecedora?.id ?? null" :items="colaboradores" item-title="nome" item-value="id"
-            label="Trocar responsável" density="compact" hide-details clearable style="max-width:260px"
+            label="Trocar quem está na vez" density="compact" hide-details clearable style="max-width:260px"
             @update:model-value="trocarAbastecedora" />
           <v-btn size="small" variant="text" :prepend-icon="verChecklist ? 'mdi-chevron-up' : 'mdi-format-list-checks'"
             @click="verChecklist = !verChecklist">Checklist</v-btn>
@@ -138,7 +138,7 @@
         <li v-if="resumo.domingos.length">Domingos: {{ resumo.domingos.join(' · ') }}.</li>
         <li>Cada funcionária tem 2 folgas por semana; fora o fim de semana livre, nunca em dias seguidos. Os feriados 25/12 e 1º/01 são descanso a mais.</li>
         <li>Quem fecha às 21h não abre às 8h no dia seguinte. Quem fecha no sábado não trabalha no domingo.</li>
-        <li>Abastecimento e reposição: a responsável cuida da semana toda e segue o checklist (padrão: quem abre a loja).</li>
+        <li>Abastecimento e reposição: faz parte das atividades de todas; a escala só define de quem é a vez na semana (padrão: quem abre a loja), sem chefia sobre as colegas — todas se ajudam.</li>
         <li>24/12 e 31/12: loja até 18h, todas entram às 8h, almoço escalonado (sempre 2 na loja).</li>
         <li>Domingo: pausas de 15 min em horários diferentes, a loja nunca fica sozinha.</li>
         <li>A escala do mês precisa do aceite de cada colaboradora no sistema; se for alterada, ela confirma de novo.</li>
@@ -151,7 +151,7 @@
         <v-card-text>
           <div class="d-flex align-center ga-2 mb-2">
             <v-icon icon="mdi-basket-fill" />
-            <b>Você é a responsável pelo abastecimento na semana de {{ fmt(t.inicioSemana) }} a {{ fmt(somar(t.inicioSemana, 6)) }}</b>
+            <b>É a sua vez do abastecimento na semana de {{ fmt(t.inicioSemana) }} a {{ fmt(somar(t.inicioSemana, 6)) }}</b>
           </div>
           <ChecklistAbastecimento :loja-id="t.localEstoqueId" :inicio-semana="t.inicioSemana" />
         </v-card-text>
@@ -301,7 +301,7 @@ async function trocarAbastecedora(uid: string | null) {
   try {
     await api.put('/escala/tarefa', { empresaId: auth.empresaId, localEstoqueId: lojaId.value,
       inicioSemana: diasSemana.value[0].iso, tarefa: 'Abastecimento', usuarioId: uid })
-    notif.ok(uid ? 'Responsável pelo abastecimento definida.' : 'Voltou para o automático (quem abre).')
+    notif.ok(uid ? 'Vez do abastecimento definida.' : 'Voltou para o automático (quem abre).')
     await carregar()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao salvar.') }
 }

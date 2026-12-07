@@ -45,6 +45,7 @@
                 <v-text-field v-model="d.nomeMae" label="Nome da mãe*" v-bind="f" />
                 <v-text-field v-model="d.nomePai" label="Nome do pai" v-bind="f" />
                 <v-text-field v-model="d.naturalidade" label="Cidade/UF onde nasceu*" v-bind="f" />
+                <v-text-field v-model="d.nacionalidade" label="Nacionalidade*" v-bind="f" />
                 <v-text-field v-model="d.email" label="E-mail" type="email" v-bind="f" />
 
                 <div class="sec">Documentos (números)</div>
@@ -114,14 +115,17 @@
             </div>
           </template>
 
-          <!-- 3. Termos -->
+          <!-- 3. Contrato e termos -->
           <template v-else-if="p.etapa === 'Termos'">
             <v-card class="mb-3" rounded="lg">
-              <v-card-title class="text-subtitle-1 font-weight-bold">Termos e responsabilidades</v-card-title>
+              <v-card-title class="text-subtitle-1 font-weight-bold">Contrato de trabalho e termos</v-card-title>
               <v-card-text>
-                <ol class="termos">
-                  <li v-for="(t, i) in p.termos" :key="i">{{ t }}</li>
-                </ol>
+                <div class="text-body-2 mb-2">Leia com atenção o seu contrato e os anexos. Ao aceitar, fica registrado data, hora e o aparelho usado — vale como a sua assinatura. Você poderá ver e guardar uma cópia depois.</div>
+                <v-expansion-panels variant="accordion" class="mb-3">
+                  <v-expansion-panel v-for="(doc, i) in p.documentosContrato" :key="i" :title="doc.titulo">
+                    <v-expansion-panel-text><div class="contrato" v-html="doc.html" /></v-expansion-panel-text>
+                  </v-expansion-panel>
+                </v-expansion-panels>
                 <div class="sec">Vale-transporte</div>
                 <v-radio-group v-model="vt" hide-details>
                   <v-radio label="Não quero vale-transporte" value="Não" />
@@ -129,11 +133,11 @@
                 </v-radio-group>
                 <v-text-field v-if="vt === 'Sim'" v-model="vtDet" label="Quais ônibus/linhas (ida e volta)?" v-bind="f" class="mt-2" />
                 <v-checkbox v-model="li" color="green" hide-details class="mt-2"
-                  label="Li e concordo com os termos acima." />
+                  label="Li o contrato e os anexos acima e concordo com eles." />
               </v-card-text>
               <v-card-actions>
                 <v-spacer />
-                <v-btn color="green" variant="flat" :disabled="!li || !vt || (vt === 'Sim' && !vtDet)" :loading="salvando" @click="aceitar">Aceitar e enviar</v-btn>
+                <v-btn color="green" variant="flat" :disabled="!li || !vt || (vt === 'Sim' && !vtDet)" :loading="salvando" @click="aceitar">Aceitar contrato</v-btn>
               </v-card-actions>
             </v-card>
           </template>
@@ -147,6 +151,9 @@
             </template>
             <template v-else>Recebemos suas informações! Agora é com a empresa — você será avisada sobre o próximo passo.</template>
           </v-alert>
+          <div v-if="p.termosAceitosEm" class="text-center mt-3">
+            <v-btn variant="tonal" color="green" prepend-icon="mdi-file-document-outline" :href="`/api/admissao-publica/${token}/contrato`" target="_blank">Ver meu contrato</v-btn>
+          </div>
         </template>
       </div>
     </v-main>
@@ -174,7 +181,7 @@ const f = { density: 'compact', variant: 'outlined', hideDetails: true, class: '
 const escolaridades = ['Fundamental incompleto', 'Fundamental completo', 'Médio incompleto', 'Médio completo', 'Superior incompleto', 'Superior completo']
 
 const vazio = () => ({ dataNascimento: '', sexo: '', estadoCivil: '', racaCor: '', escolaridade: '', nomeMae: '', nomePai: '',
-  naturalidade: '', email: '', rg: '', rgOrgao: '', pis: '', titulo: '', cep: '', logradouro: '', numero: '', complemento: '',
+  naturalidade: '', nacionalidade: 'Brasileira', email: '', rg: '', rgOrgao: '', pis: '', titulo: '', cep: '', logradouro: '', numero: '', complemento: '',
   bairro: '', cidade: '', uf: '', pix: '', banco: '', agencia: '', conta: '', emergenciaNome: '', emergenciaFone: '',
   dependentes: [] as any[], uniforme: '' })
 const d = ref<any>(vazio())
@@ -224,7 +231,7 @@ async function apagarDoc(id: string) {
 }
 
 const obrigCampos: [string, string][] = [['dataNascimento', 'data de nascimento'], ['sexo', 'sexo'], ['estadoCivil', 'estado civil'],
-  ['racaCor', 'raça/cor'], ['escolaridade', 'escolaridade'], ['nomeMae', 'nome da mãe'], ['naturalidade', 'naturalidade'], ['rg', 'RG'],
+  ['racaCor', 'raça/cor'], ['escolaridade', 'escolaridade'], ['nomeMae', 'nome da mãe'], ['naturalidade', 'naturalidade'], ['nacionalidade', 'nacionalidade'], ['rg', 'RG'],
   ['cep', 'CEP'], ['logradouro', 'rua'], ['numero', 'número'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['uf', 'UF'],
   ['emergenciaNome', 'contato de emergência'], ['emergenciaFone', 'telefone de emergência']]
 
@@ -257,5 +264,10 @@ onMounted(carregar)
 .sec { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #2e7d32; margin: 14px 0 6px; }
 .docrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
 .dep { border: 1px dashed rgba(0,0,0,.2); border-radius: 8px; padding: 8px; }
-.termos li { margin-bottom: 8px; font-size: 14px; line-height: 1.45; }
+.contrato { font-family: Georgia, serif; font-size: 13px; line-height: 1.5; }
+.contrato :deep(h2) { font-size: 15px; text-align: center; margin: 6px 0; }
+.contrato :deep(h3) { font-size: 13px; margin: 12px 0 4px; }
+.contrato :deep(p) { margin: 4px 0; text-align: justify; }
+.contrato :deep(.empresa), .contrato :deep(.sub) { text-align: center; }
+.contrato :deep(.falta) { background: #fff3cd; }
 </style>

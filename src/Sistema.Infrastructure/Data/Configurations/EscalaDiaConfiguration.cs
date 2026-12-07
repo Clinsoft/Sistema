@@ -87,6 +87,9 @@ public class AdmissaoProcessoConfiguration : IEntityTypeConfiguration<AdmissaoPr
         b.Property(x => x.TermosIp).HasMaxLength(64);
         b.Property(x => x.TermosUserAgent).HasMaxLength(300);
         b.Property(x => x.OpcaoValeTransporte).HasMaxLength(300);
+        b.Property(x => x.TermosTexto).HasColumnType("nvarchar(max)");
+        b.Property(x => x.Representante).HasMaxLength(200);
+        b.Property(x => x.PoliticasEntregues).HasMaxLength(2000);
         b.Property(x => x.FinalizadoPor).HasMaxLength(100);
         b.Property(x => x.CanceladoPor).HasMaxLength(30);
         b.Property(x => x.Motivo).HasMaxLength(500);

@@ -1608,6 +1608,9 @@ namespace Sistema.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("AtualizadoEm")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("BancoHoras")
+                        .HasColumnType("bit");
+
                     b.Property<string>("CanceladoPor")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
@@ -1702,6 +1705,14 @@ namespace Sistema.Infrastructure.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("PoliticasEntregues")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Representante")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<decimal>("Salario")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -1716,6 +1727,9 @@ namespace Sistema.Infrastructure.Data.Migrations
                     b.Property<string>("TermosIp")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("TermosTexto")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("TermosUserAgent")
                         .HasMaxLength(300)

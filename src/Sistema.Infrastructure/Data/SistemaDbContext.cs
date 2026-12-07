@@ -81,6 +81,8 @@ public class SistemaDbContext(DbContextOptions<SistemaDbContext> options, IMedia
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana> EscalasTarefaSemana => Set<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana>();
     public DbSet<Sistema.Domain.Equipe.Entities.ChecklistDia> ChecklistsDia => Set<Sistema.Domain.Equipe.Entities.ChecklistDia>();
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaAceite> EscalaAceites => Set<Sistema.Domain.Equipe.Entities.EscalaAceite>();
+    public DbSet<Sistema.Domain.Equipe.Entities.AdmissaoProcesso> AdmissoesProcesso => Set<Sistema.Domain.Equipe.Entities.AdmissaoProcesso>();
+    public DbSet<Sistema.Domain.Equipe.Entities.AdmissaoDocumento> AdmissoesDocumento => Set<Sistema.Domain.Equipe.Entities.AdmissaoDocumento>();
 
     // WhatsApp
     public DbSet<CatalogoWhatsApp> CatalogosWhatsApp => Set<CatalogoWhatsApp>();

@@ -1,0 +1,290 @@
+<template>
+  <div class="pa-4">
+    <div class="d-flex align-center mb-3 flex-wrap ga-2">
+      <div>
+        <div class="text-h6 font-weight-bold">Processo de admissão</div>
+        <div class="text-caption text-medium-emphasis">Fluxo padrão · a candidata preenche os dados, envia documentos e aceita os termos pelo link</div>
+      </div>
+      <v-spacer />
+      <v-text-field v-model="busca" placeholder="Buscar por nome" prepend-inner-icon="mdi-magnify" density="compact"
+        hide-details variant="outlined" style="max-width:260px" />
+      <v-btn color="green" variant="flat" prepend-icon="mdi-account-plus" @click="abrirNova">Nova admissão</v-btn>
+    </div>
+
+    <div class="quadro">
+      <div v-for="c in colunas" :key="c.k" class="coluna">
+        <div class="col-tit" :class="c.cls">{{ c.t }} ({{ doCol(c.k).length }})</div>
+        <v-card v-for="x in doCol(c.k)" :key="x.id" class="mb-2 cartao" rounded="lg" variant="outlined" @click="abrir(x.id)">
+          <v-card-text class="pa-3">
+            <div class="font-weight-bold text-truncate">{{ x.nome }}</div>
+            <div class="text-caption">{{ fone(x.celular) }} · {{ x.loja }}</div>
+            <v-chip size="x-small" class="my-1" :color="status(x).cor" variant="tonal">{{ status(x).t }}</v-chip>
+            <div class="d-flex text-caption mt-1">
+              <div><div class="text-medium-emphasis">{{ c.k === 'Cancelado' ? 'Iniciado em' : 'Admissão em' }}</div>{{ br(c.k === 'Cancelado' ? x.criadoEm : x.dataAdmissao) }}</div>
+              <v-spacer />
+              <div class="text-right"><div class="text-medium-emphasis">{{ x.finalizadoEm ? 'Finalizado em' : 'Atualizado' }}</div>{{ x.finalizadoEm ? br(x.finalizadoEm) : ha(x.atualizadoEm) }}</div>
+            </div>
+            <div class="text-caption text-medium-emphasis mt-1">Processo #{{ x.codigo }}</div>
+          </v-card-text>
+        </v-card>
+      </div>
+    </div>
+
+    <!-- Nova / editar admissão -->
+    <v-dialog v-model="dlgNova" max-width="560">
+      <v-card>
+        <v-card-title>{{ form.id ? 'Editar admissão' : 'Nova admissão' }}</v-card-title>
+        <v-card-text>
+          <div class="sec">Dados do candidato</div>
+          <v-text-field v-model="form.cpf" label="CPF*" v-bind="fd" />
+          <v-text-field v-model="form.nome" label="Nome completo*" v-bind="fd" />
+          <div class="sec">Informações de contato</div>
+          <v-text-field v-model="form.celular" label="Celular* (DDD + número)" v-bind="fd" />
+          <v-text-field v-model="form.email" label="E-mail" v-bind="fd" />
+          <div class="sec">Sobre a vaga</div>
+          <v-select v-model="form.localEstoqueId" :items="auth.lojas" item-title="nome" item-value="id" label="Unidade*" v-bind="fd" />
+          <v-combobox v-model="form.cargo" :items="['Atendente','Caixa','Repositor(a)','Gerente']" label="Departamento / cargo*" v-bind="fd" />
+          <v-text-field v-model.number="form.salario" label="Salário bruto*" type="number" prefix="R$" v-bind="fd" />
+          <div class="d-flex ga-2">
+            <v-text-field v-model="form.dataAdmissao" label="Data de admissão*" type="date" v-bind="fd" />
+            <v-text-field v-model="form.dataLimite" label="Data limite do processo" type="date" v-bind="fd" />
+          </div>
+          <div class="d-flex ga-2 align-center">
+            <v-select v-model="form.periodoExperiencia" :items="['45+45','30+60','90','Sem experiência']" label="Período de experiência" v-bind="fd" />
+            <v-switch v-model="form.comissionado" label="Comissionado?" color="green" hide-details density="compact" />
+          </div>
+        </v-card-text>
+        <v-card-actions>
+          <v-btn variant="text" @click="dlgNova = false">Cancelar</v-btn><v-spacer />
+          <v-btn color="green" variant="flat" :loading="salvando" @click="salvarNova">{{ form.id ? 'Salvar' : 'Salvar e enviar' }}</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Detalhe -->
+    <v-dialog v-model="dlg" max-width="860" scrollable>
+      <v-card v-if="det">
+        <v-card-title class="d-flex align-center">
+          <div>
+            <div>{{ det.processo.nome }}</div>
+            <div class="text-caption">#{{ det.processo.codigo }} · {{ det.processo.cargo }} · {{ status(det.processo).t }}</div>
+          </div>
+          <v-spacer /><v-btn icon="mdi-close" variant="text" @click="dlg = false" />
+        </v-card-title>
+        <v-divider />
+        <v-card-text>
+          <!-- Link -->
+          <div v-if="aberto" class="d-flex flex-wrap ga-2 mb-3 align-center">
+            <v-btn size="small" color="green" variant="tonal" prepend-icon="mdi-whatsapp" :loading="enviandoZap" @click="enviarZap">Enviar link pelo WhatsApp</v-btn>
+            <v-btn size="small" variant="tonal" prepend-icon="mdi-content-copy" @click="copiar">Copiar link</v-btn>
+            <v-btn size="small" variant="text" prepend-icon="mdi-pencil" @click="editar">Editar vaga</v-btn>
+            <span v-if="det.processo.conviteEnviadoEm" class="text-caption text-medium-emphasis">Link enviado em {{ dataHora(det.processo.conviteEnviadoEm) }}</span>
+          </div>
+          <v-alert v-if="det.processo.motivo && det.processo.etapa !== 'Concluido'" density="compact" variant="tonal"
+            :type="det.processo.etapa === 'Cancelado' ? 'error' : 'warning'" class="mb-3">{{ det.processo.motivo }}</v-alert>
+
+          <v-row dense>
+            <v-col cols="12" md="6">
+              <div class="sec">Vaga</div>
+              <div class="kv"><span>CPF</span>{{ cpf(det.processo.cpf) }}</div>
+              <div class="kv"><span>Celular</span>{{ fone(det.processo.celular) }}</div>
+              <div class="kv"><span>Salário</span>R$ {{ Number(det.processo.salario).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) }}</div>
+              <div class="kv"><span>Admissão</span>{{ br(det.processo.dataAdmissao) }}</div>
+              <div class="kv"><span>Prazo</span>{{ br(det.processo.dataLimite) }}</div>
+              <div class="kv"><span>Experiência</span>{{ det.processo.periodoExperiencia || '—' }}</div>
+              <div class="kv"><span>Comissionado</span>{{ det.processo.comissionado ? 'Sim' : 'Não' }}</div>
+
+              <div class="sec">Dados enviados pela candidata</div>
+              <div v-if="!dados" class="text-caption text-medium-emphasis">Ainda não preenchido.</div>
+              <template v-else>
+                <div v-for="[k, rot] in camposDados" :key="k" v-show="dados[k]" class="kv"><span>{{ rot }}</span>{{ k === 'dataNascimento' ? br(dados[k]) : dados[k] }}</div>
+                <div v-if="dados.dependentes?.length" class="kv"><span>Dependentes</span>
+                  <div><div v-for="(x, i) in dados.dependentes" :key="i">{{ x.nome }} ({{ x.parentesco }}) {{ x.cpf }} {{ br(x.nascimento) }}</div></div>
+                </div>
+                <div class="text-caption text-medium-emphasis mt-1">{{ det.processo.dadosEnviadosEm ? 'Enviado em ' + dataHora(det.processo.dadosEnviadosEm) : 'Rascunho (ainda não enviado)' }}</div>
+              </template>
+            </v-col>
+
+            <v-col cols="12" md="6">
+              <div class="sec">Documentos</div>
+              <div v-for="o in det.obrigatorios" :key="o" class="text-caption">
+                <v-icon :icon="det.documentos.some((x: any) => x.tipo === o) ? 'mdi-check-circle' : 'mdi-alert-circle-outline'"
+                  :color="det.documentos.some((x: any) => x.tipo === o) ? 'green' : 'orange'" size="14" /> {{ o }}
+              </div>
+              <v-list density="compact" class="mt-1">
+                <v-list-item v-for="x in det.documentos" :key="x.id" :title="x.tipo" :subtitle="`${x.nomeOriginal} · ${x.enviadoPor}`" @click="verDoc(x)">
+                  <template #prepend><v-icon :icon="x.contentType.includes('pdf') ? 'mdi-file-pdf-box' : 'mdi-image'" /></template>
+                  <template #append><v-btn icon="mdi-delete-outline" size="x-small" variant="text" @click.stop="apagarDoc(x)" /></template>
+                </v-list-item>
+              </v-list>
+              <div class="d-flex ga-2 align-center">
+                <v-select v-model="tipoUp" :items="det.tiposDocumento" label="Anexar (ex.: ASO)" density="compact" hide-details variant="outlined" />
+                <v-btn size="small" variant="tonal" :disabled="!tipoUp" :loading="subindo" @click="inputArq?.click()">Anexar</v-btn>
+                <input ref="inputArq" type="file" accept="image/*,application/pdf" hidden @change="anexar">
+              </div>
+
+              <div class="sec">Exame admissional</div>
+              <div class="d-flex ga-2">
+                <v-text-field v-model="exame.data" type="datetime-local" label="Data/hora" density="compact" hide-details variant="outlined" />
+                <v-select v-model="exame.apto" :items="[{ t: '—', v: null }, { t: 'Apto', v: true }, { t: 'Inapto', v: false }]" item-title="t" item-value="v"
+                  label="Resultado" density="compact" hide-details variant="outlined" style="max-width:130px" />
+              </div>
+              <v-text-field v-model="exame.local" label="Clínica / endereço" density="compact" hide-details variant="outlined" class="mt-2" />
+              <v-btn size="small" variant="tonal" class="mt-2" @click="salvarExame">Salvar exame</v-btn>
+
+              <div class="sec">Termos</div>
+              <div v-if="det.processo.termosAceitosEm" class="text-caption">
+                ✅ Aceitos em {{ dataHora(det.processo.termosAceitosEm) }} · IP {{ det.processo.termosIp }}<br>
+                Vale-transporte: <b>{{ det.processo.opcaoValeTransporte }}</b>
+              </div>
+              <div v-else class="text-caption text-medium-emphasis">Ainda não aceitos.</div>
+            </v-col>
+          </v-row>
+        </v-card-text>
+        <v-divider />
+        <v-card-actions v-if="aberto" class="flex-wrap">
+          <v-btn color="red" variant="text" @click="cancelar">Cancelar processo</v-btn>
+          <v-btn v-if="['ExameAdmissional','Aprovacao'].includes(det.processo.etapa) || (det.processo.etapa === 'DadosColaborador' && det.processo.dadosEnviadosEm)"
+            variant="text" color="orange" @click="devolver">Devolver para corrigir</v-btn>
+          <v-spacer />
+          <v-btn v-if="det.processo.etapa === 'DadosColaborador'" color="green" variant="flat" :disabled="!det.processo.dadosEnviadosEm" @click="mover('ExameAdmissional')">Dados conferidos → Exame</v-btn>
+          <v-btn v-if="det.processo.etapa === 'ExameAdmissional'" color="green" variant="flat" :disabled="det.processo.exameApto !== true" @click="mover('Termos')">Apto → Termos</v-btn>
+          <v-btn v-if="det.processo.etapa === 'Aprovacao'" color="green" variant="flat" @click="mover('Concluido')">Aprovar e concluir</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+import api from '@/composables/useApi'
+import { useAuthStore } from '@/stores/auth'
+import { useNotifStore } from '@/stores/notif'
+
+const auth = useAuthStore()
+const notif = useNotifStore()
+const lista = ref<any[]>([])
+const busca = ref('')
+const dlg = ref(false); const det = ref<any>(null)
+const dlgNova = ref(false); const salvando = ref(false)
+const enviandoZap = ref(false); const subindo = ref(false); const tipoUp = ref<string | null>(null)
+const inputArq = ref<HTMLInputElement | null>(null)
+const exame = ref<any>({ data: '', local: '', apto: null })
+const fd = { density: 'compact', variant: 'outlined', hideDetails: true, class: 'mb-2' } as const
+
+const colunas = [
+  { k: 'DadosColaborador', t: 'Dados do Colaborador', cls: '' }, { k: 'ExameAdmissional', t: 'Exame Admissional', cls: '' },
+  { k: 'Termos', t: 'Termos e Responsabilidades', cls: '' }, { k: 'Aprovacao', t: 'Aprovação', cls: '' },
+  { k: 'Concluido', t: 'Concluídos', cls: 'text-green' }, { k: 'Cancelado', t: 'Cancelados', cls: 'text-red' },
+]
+const camposDados: [string, string][] = [['dataNascimento', 'Nascimento'], ['sexo', 'Sexo'], ['estadoCivil', 'Estado civil'], ['racaCor', 'Raça/cor'],
+  ['escolaridade', 'Escolaridade'], ['nomeMae', 'Mãe'], ['nomePai', 'Pai'], ['naturalidade', 'Naturalidade'], ['email', 'E-mail'], ['rg', 'RG'],
+  ['rgOrgao', 'Órgão'], ['pis', 'PIS'], ['titulo', 'Título'], ['cep', 'CEP'], ['logradouro', 'Rua'], ['numero', 'Nº'], ['complemento', 'Compl.'],
+  ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['pix', 'Pix'], ['banco', 'Banco'], ['agencia', 'Agência'], ['conta', 'Conta'],
+  ['emergenciaNome', 'Emergência'], ['emergenciaFone', 'Tel. emergência'], ['uniforme', 'Uniforme']]
+
+const doCol = (k: string) => lista.value.filter(x => x.etapa === k && (!busca.value || x.nome.toLowerCase().includes(busca.value.toLowerCase())))
+const aberto = computed(() => det.value && !['Concluido', 'Cancelado'].includes(det.value.processo.etapa))
+const dados = computed(() => { try { return det.value?.processo.dadosJson ? JSON.parse(det.value.processo.dadosJson) : null } catch { return null } })
+
+function status(x: any) {
+  if (x.etapa === 'Concluido') return { t: 'CONCLUÍDO', cor: 'green' }
+  if (x.etapa === 'Cancelado') return { t: x.canceladoPor === 'Sistema' ? 'CANCELADO PELO SISTEMA' : 'CANCELADO PELO GESTOR', cor: 'red' }
+  return x.aguardandoQuem === 'Candidato' ? { t: 'AGUARDANDO O CONVIDADO', cor: 'orange' } : { t: 'AGUARDANDO A EMPRESA', cor: 'blue' }
+}
+const br = (s?: string) => s ? new Date(s.length <= 10 || s.includes('T00:00:00') ? s.slice(0, 10) + 'T12:00' : s).toLocaleDateString('pt-BR') : ''
+const dataHora = (s: string) => new Date(s.endsWith('Z') ? s : s + 'Z').toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
+const ha = (s: string) => { const d = Math.floor((Date.now() - new Date(s.endsWith('Z') ? s : s + 'Z').getTime()) / 86400000); return d <= 0 ? 'hoje' : `há ${d} dia${d > 1 ? 's' : ''}` }
+const fone = (c: string) => { const d = (c ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d }
+const cpf = (c: string) => c?.length === 11 ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : c
+
+async function carregar() { lista.value = (await api.get('/admissao', { params: { empresaId: auth.empresaId } })).data }
+
+async function abrir(id: string) {
+  det.value = (await api.get(`/admissao/${id}`)).data
+  const p = det.value.processo
+  exame.value = { data: p.exameData ? p.exameData.slice(0, 16) : '', local: p.exameLocal ?? '', apto: p.exameApto }
+  dlg.value = true
+}
+const recarregar = async () => { await carregar(); if (det.value) await abrir(det.value.processo.id) }
+
+const form = ref<any>({})
+function abrirNova() {
+  form.value = { id: null, cpf: '', nome: '', celular: '', email: '', localEstoqueId: auth.lojaAtualId ?? auth.lojas[0]?.id, cargo: 'Atendente',
+    salario: null, dataAdmissao: '', dataLimite: '', periodoExperiencia: '45+45', comissionado: false }
+  dlgNova.value = true
+}
+function editar() {
+  const p = det.value.processo
+  form.value = { id: p.id, cpf: p.cpf, nome: p.nome, celular: p.celular, email: p.email, localEstoqueId: p.localEstoqueId, cargo: p.cargo,
+    salario: p.salario, dataAdmissao: p.dataAdmissao.slice(0, 10), dataLimite: p.dataLimite.slice(0, 10), periodoExperiencia: p.periodoExperiencia, comissionado: p.comissionado }
+  dlgNova.value = true
+}
+async function salvarNova() {
+  const f = form.value
+  if (!f.dataAdmissao) { notif.erro('Informe a data de admissão.'); return }
+  salvando.value = true
+  try {
+    const body = { ...f, empresaId: auth.empresaId, dataLimite: f.dataLimite || null, salario: Number(f.salario) || 0 }
+    if (f.id) { await api.put(`/admissao/${f.id}`, body); dlgNova.value = false; await recarregar() }
+    else {
+      const r = await api.post('/admissao', body)
+      dlgNova.value = false; await carregar(); await abrir(r.data.id); await enviarZap()
+    }
+  } catch { /* avisado */ } finally { salvando.value = false }
+}
+
+const linkDe = () => `${window.location.origin}/#/admissao/${det.value.processo.token}`
+async function copiar() {
+  try { await navigator.clipboard.writeText(linkDe()); notif.ok('Link copiado.') } catch { prompt('Copie o link:', linkDe()) }
+}
+async function enviarZap() {
+  enviandoZap.value = true
+  try { await api.post(`/admissao/${det.value.processo.id}/enviar-whatsapp`, { urlBase: window.location.origin }); notif.ok('Link enviado pelo WhatsApp da loja.'); await recarregar() }
+  catch { /* mensagem já mostrada; dá para copiar */ } finally { enviandoZap.value = false }
+}
+
+async function mover(etapa: string) { await api.post(`/admissao/${det.value.processo.id}/avancar`, { etapa }); notif.ok('Processo atualizado.'); await recarregar() }
+async function devolver() {
+  const motivo = prompt('O que a candidata precisa corrigir?'); if (!motivo) return
+  await api.post(`/admissao/${det.value.processo.id}/devolver`, { etapa: det.value.processo.etapa === 'Aprovacao' ? 'Termos' : 'DadosColaborador', motivo })
+  notif.ok('Devolvido para a candidata. Avise-a pelo WhatsApp.'); await recarregar()
+}
+async function cancelar() {
+  const motivo = prompt('Motivo do cancelamento (opcional):'); if (motivo === null) return
+  await api.post(`/admissao/${det.value.processo.id}/cancelar`, { etapa: 'Cancelado', motivo: motivo || null }); dlg.value = false; await carregar()
+}
+async function salvarExame() {
+  await api.put(`/admissao/${det.value.processo.id}/exame`, { data: exame.value.data || null, local: exame.value.local || null, apto: exame.value.apto })
+  notif.ok('Exame salvo.'); await recarregar()
+}
+
+async function anexar(ev: Event) {
+  const el = ev.target as HTMLInputElement; const arq = el.files?.[0]; el.value = ''
+  if (!arq || !tipoUp.value) return
+  subindo.value = true
+  try { const f = new FormData(); f.append('tipo', tipoUp.value); f.append('arquivo', arq); await api.post(`/admissao/${det.value.processo.id}/documentos`, f, { timeout: 120000 }); await recarregar() }
+  catch { /* avisado */ } finally { subindo.value = false }
+}
+async function verDoc(x: any) {
+  const r = await api.get(`/admissao/documentos/${x.id}/arquivo`, { responseType: 'blob' })
+  window.open(URL.createObjectURL(r.data), '_blank')
+}
+async function apagarDoc(x: any) {
+  if (!confirm(`Excluir "${x.tipo}"?`)) return
+  await api.delete(`/admissao/documentos/${x.id}`); await recarregar()
+}
+
+onMounted(carregar)
+</script>
+
+<style scoped>
+.quadro { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; }
+.coluna { min-width: 250px; width: 250px; flex-shrink: 0; background: rgba(0,0,0,.03); border-radius: 10px; padding: 8px; min-height: 300px; }
+.col-tit { font-size: 13px; font-weight: 700; margin: 2px 4px 8px; }
+.cartao { cursor: pointer; background: rgb(var(--v-theme-surface)); }
+.sec { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #2e7d32; margin: 12px 0 4px; }
+.kv { display: flex; gap: 8px; font-size: 13px; padding: 1px 0; }
+.kv > span { min-width: 110px; color: rgba(0,0,0,.55); }
+</style>

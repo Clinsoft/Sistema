@@ -138,6 +138,8 @@
             <v-list-item v-if="ehGestor" prepend-icon="mdi-file-sign" title="Aceites da Premiação"
               :append-icon="temRecurso('Premiacao') ? undefined : 'mdi-lock'"
               to="/desempenho/aceites" value="/desempenho/aceites" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-account-plus-outline" title="Admissão"
+              to="/equipe/admissao" value="/equipe/admissao" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item prepend-icon="mdi-calendar-account-outline" title="Escala de Trabalho"
               to="/equipe/escala" value="/equipe/escala" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item prepend-icon="mdi-medal-outline" title="Meu Desempenho"

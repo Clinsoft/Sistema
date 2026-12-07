@@ -75,6 +75,8 @@ const router = createRouter({
     { path: '/produto/:id', component: () => import('@/modules/publico/ProdutoPublicoView.vue'),
       meta: { publica: true, titulo: 'Produto' } },
     // Vitrine pública (e-commerce) — cliente monta o pedido; cai na loja escolhida
+    { path: '/admissao/:token', component: () => import('@/modules/publico/AdmissaoPublicaView.vue'),
+      meta: { publica: true, titulo: 'Admissão' } },
     { path: '/loja/:empresaId', component: () => import('@/modules/publico/VitrineView.vue'),
       meta: { publica: true, titulo: 'Loja Online' } },
 
@@ -108,6 +110,8 @@ const router = createRouter({
       meta: { titulo: 'Premiação por Desempenho' } },
     { path: '/desempenho/meu', component: () => import('@/modules/desempenho/MeuDesempenhoView.vue'),
       meta: { titulo: 'Meu Desempenho' } },
+    { path: '/equipe/admissao', component: () => import('@/modules/equipe/AdmissaoView.vue'),
+      meta: { titulo: 'Processo de Admissão' } },
     { path: '/equipe/escala', component: () => import('@/modules/equipe/EscalaView.vue'),
       meta: { titulo: 'Escala de Trabalho' } },
     { path: '/desempenho/aceites', component: () => import('@/modules/desempenho/AceitesPremiacaoView.vue'),

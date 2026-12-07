@@ -47,6 +47,13 @@ public class AdmissaoProcesso : Entity
     public string? TermosIp { get; private set; }
     public string? TermosUserAgent { get; private set; }
     public string? OpcaoValeTransporte { get; private set; }  // "Sim"/"Não" + detalhe
+    /// <summary>Texto integral (HTML) do contrato e anexos aceitos — prova do que foi mostrado.</summary>
+    public string? TermosTexto { get; private set; }
+
+    // Documentação (definida pelo gestor antes de liberar os termos)
+    public string? Representante { get; private set; }        // quem assina pela empresa
+    public string? PoliticasEntregues { get; private set; }   // itens do Anexo III separados por |
+    public bool BancoHoras { get; private set; }               // inclui o Anexo I
 
     // Conclusão / cancelamento
     public DateTime? FinalizadoEm { get; private set; }
@@ -106,9 +113,15 @@ public class AdmissaoProcesso : Entity
 
     public void DefinirExame(DateTime? data, string? local, bool? apto) { ExameData = data; ExameLocal = local; ExameApto = apto; Tocar(); }
 
-    public void AceitarTermos(string hash, string? ip, string? ua, string? valeTransporte)
+    public void DefinirDocumentacao(string? representante, string? politicas, bool bancoHoras)
     {
-        TermosAceitosEm = DateTime.UtcNow; TermosHash = hash; TermosIp = ip; TermosUserAgent = ua;
+        Representante = string.IsNullOrWhiteSpace(representante) ? null : representante.Trim();
+        PoliticasEntregues = string.IsNullOrWhiteSpace(politicas) ? null : politicas; BancoHoras = bancoHoras; Tocar();
+    }
+
+    public void AceitarTermos(string hash, string texto, string? ip, string? ua, string? valeTransporte)
+    {
+        TermosAceitosEm = DateTime.UtcNow; TermosHash = hash; TermosTexto = texto; TermosIp = ip; TermosUserAgent = ua;
         OpcaoValeTransporte = valeTransporte; Etapa = EtAprovacao; AguardandoQuem = "Gestor"; Tocar();
     }
 

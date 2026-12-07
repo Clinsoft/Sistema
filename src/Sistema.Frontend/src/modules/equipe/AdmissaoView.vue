@@ -83,6 +83,15 @@
           <v-alert v-if="det.processo.motivo && det.processo.etapa !== 'Concluido'" density="compact" variant="tonal"
             :type="det.processo.etapa === 'Cancelado' ? 'error' : 'warning'" class="mb-3">{{ det.processo.motivo }}</v-alert>
 
+          <v-expansion-panels class="mb-3" variant="accordion">
+            <v-expansion-panel title="Checklist de implantação (antes da 1ª contratação)">
+              <v-expansion-panel-text>
+                <ul class="text-caption ml-4">
+                  <li v-for="c in checklist" :key="c">{{ c }}</li>
+                </ul>
+              </v-expansion-panel-text>
+            </v-expansion-panel>
+          </v-expansion-panels>
           <v-row dense>
             <v-col cols="12" md="6">
               <div class="sec">Vaga</div>
@@ -132,12 +141,26 @@
               <v-text-field v-model="exame.local" label="Clínica / endereço" density="compact" hide-details variant="outlined" class="mt-2" />
               <v-btn size="small" variant="tonal" class="mt-2" @click="salvarExame">Salvar exame</v-btn>
 
-              <div class="sec">Termos</div>
+              <div class="sec">Contrato e termos</div>
               <div v-if="det.processo.termosAceitosEm" class="text-caption">
-                ✅ Aceitos em {{ dataHora(det.processo.termosAceitosEm) }} · IP {{ det.processo.termosIp }}<br>
-                Vale-transporte: <b>{{ det.processo.opcaoValeTransporte }}</b>
+                ✅ Aceito em {{ dataHora(det.processo.termosAceitosEm) }} · IP {{ det.processo.termosIp }}<br>
+                Vale-transporte: <b>{{ det.processo.opcaoValeTransporte }}</b><br>
+                <v-btn size="small" variant="tonal" color="green" class="mt-1" prepend-icon="mdi-file-certificate-outline" @click="abrirDoc('aceito')">Contrato aceito (com registro)</v-btn>
               </div>
-              <div v-else class="text-caption text-medium-emphasis">Ainda não aceitos.</div>
+              <template v-else>
+                <v-text-field v-model="docForm.representante" label="Quem assina pela empresa*" placeholder="Nome, cargo (ex.: sócio-administrador)"
+                  density="compact" hide-details variant="outlined" class="mb-1" />
+                <div class="text-caption mt-1">Políticas já entregues a ela (Anexo III — só entra o que for marcado):</div>
+                <v-checkbox v-for="x in det.politicas" :key="x" v-model="docForm.politicas" :value="x" :label="x" density="compact" hide-details class="pol" />
+                <v-switch v-model="docForm.bancoHoras" color="green" density="compact" hide-details label="Incluir acordo de banco de horas (Anexo I)" />
+                <div v-if="docForm.bancoHoras" class="text-caption text-orange">Só use depois de o contador confirmar que a convenção coletiva permite.</div>
+                <v-btn size="small" variant="tonal" class="mt-1" @click="salvarDoc">Salvar documentação</v-btn>
+              </template>
+              <div class="d-flex flex-wrap ga-1 mt-2">
+                <v-btn v-for="x in det.documentosContrato" :key="x.chave" size="x-small" variant="outlined"
+                  :prepend-icon="x.digital ? 'mdi-file-document-outline' : 'mdi-printer'" @click="abrirDoc(x.chave)">{{ x.titulo }}</v-btn>
+              </div>
+              <div class="text-caption text-medium-emphasis mt-1">📄 vai para ela aceitar no link · 🖨 imprimir e assinar na loja</div>
             </v-col>
           </v-row>
         </v-card-text>
@@ -171,6 +194,18 @@ const dlgNova = ref(false); const salvando = ref(false)
 const enviandoZap = ref(false); const subindo = ref(false); const tipoUp = ref<string | null>(null)
 const inputArq = ref<HTMLInputElement | null>(null)
 const exame = ref<any>({ data: '', local: '', apto: null })
+const docForm = ref<any>({ representante: '', politicas: [], bancoHoras: false })
+const checklist = [
+  'Confirmar CNAE, enquadramento sindical e a CCT/ACT vigente de cada unidade (a de Araçatuba citada venceu em 31/08/2026; Rio Claro também).',
+  'Conferir piso salarial, adicionais, quebra de caixa e regras de domingos/feriados da CCT.',
+  'Implantar controle de ponto confiável e política de correção de marcações.',
+  'Banco de horas: só incluir o Anexo I depois de validar a convenção coletiva.',
+  'Premiação: manter regulamento com critérios de desempenho superior ao ordinário e evidências de apuração.',
+  'Manter PGR/GRO, inventário de riscos, plano de ação, PCMSO, ASOs, AEP, treinamentos e fichas de EPI.',
+  'Entregar aviso de privacidade, política de uso de sistemas, regulamento interno e canal de denúncias.',
+  'Guardar recibos, férias, benefícios, ponto, escalas, treinamentos, advertências e documentos rescisórios.',
+  'Revisar contrato e anexos quando mudar legislação, CCT, função, jornada ou unidade.',
+]
 const fd = { density: 'compact', variant: 'outlined', hideDetails: true, class: 'mb-2' } as const
 
 const colunas = [
@@ -199,11 +234,26 @@ const ha = (s: string) => { const d = Math.floor((Date.now() - new Date(s.endsWi
 const fone = (c: string) => { const d = (c ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d }
 const cpf = (c: string) => c?.length === 11 ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : c
 
+function ultimoRepresentante() { try { return localStorage.getItem('admRepresentante') ?? '' } catch { return '' } }
+async function salvarDoc() {
+  await api.put(`/admissao/${det.value.processo.id}/documentacao`, docForm.value)
+  try { localStorage.setItem('admRepresentante', docForm.value.representante ?? '') } catch { /* */ }
+  notif.ok('Documentação salva.'); await recarregar()
+}
+async function abrirDoc(chave: string) {
+  const w = window.open('', '_blank')
+  try {
+    const r = await api.get(`/admissao/${det.value.processo.id}/documento/${chave}`, { responseType: 'text' })
+    if (w) { w.document.open(); w.document.write(r.data); w.document.close() }
+  } catch { w?.close() }
+}
 async function carregar() { lista.value = (await api.get('/admissao', { params: { empresaId: auth.empresaId } })).data }
 
 async function abrir(id: string) {
   det.value = (await api.get(`/admissao/${id}`)).data
   const p = det.value.processo
+  docForm.value = { representante: p.representante ?? ultimoRepresentante(),
+    politicas: (p.politicasEntregues ?? '').split('|').filter(Boolean), bancoHoras: p.bancoHoras }
   exame.value = { data: p.exameData ? p.exameData.slice(0, 16) : '', local: p.exameLocal ?? '', apto: p.exameApto }
   dlg.value = true
 }
@@ -286,5 +336,6 @@ onMounted(carregar)
 .cartao { cursor: pointer; background: rgb(var(--v-theme-surface)); }
 .sec { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #2e7d32; margin: 12px 0 4px; }
 .kv { display: flex; gap: 8px; font-size: 13px; padding: 1px 0; }
+.pol :deep(.v-label) { font-size: 12px; }
 .kv > span { min-width: 110px; color: rgba(0,0,0,.55); }
 </style>

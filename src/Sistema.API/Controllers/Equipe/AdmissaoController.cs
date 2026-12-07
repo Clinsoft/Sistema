@@ -24,18 +24,24 @@ public static class AdmissaoTextos
     public static readonly string[] Obrigatorios =
         ["RG ou CNH (frente e verso)", "CPF", "Comprovante de endereço", "Carteira de Trabalho Digital (print)", "Foto 3x4 / selfie"];
 
-    public static readonly string[] Termos =
-    [
-        "Declaro que todas as informações e documentos que enviei são verdadeiros, e que comunicarei à empresa qualquer alteração.",
-        "Autorizo a empresa a tratar meus dados pessoais e os dos meus dependentes somente para fins do contrato de trabalho, folha de pagamento, benefícios e obrigações legais (eSocial, FGTS, INSS), conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018).",
-        "Recebi e me comprometo a seguir as normas internas da loja: cumprimento da escala de trabalho e do horário, registro do ponto, uso do uniforme e boa apresentação.",
-        "Por trabalhar com alimentos, seguirei as regras de higiene e boas práticas (mãos limpas, cabelo preso, sem adornos na manipulação, conservação e validade dos produtos).",
-        "Manterei sigilo sobre informações internas da empresa (preços de custo, fornecedores, dados de clientes e de vendas), durante e após o contrato.",
-        "Estou ciente de que o contrato começa com período de experiência, conforme a CLT.",
-    ];
+    /// <summary>Gera os documentos do processo (contrato + anexos) com os dados atuais.</summary>
+    public static async Task<List<AdmissaoDocumentos.Doc>> Documentos(SistemaDbContext db, AdmissaoProcesso p, CancellationToken ct)
+    {
+        var emp = await db.Empresas.AsNoTracking().FirstAsync(x => x.Id == p.EmpresaId, ct);
+        var loja = await db.LocaisEstoque.AsNoTracking().FirstOrDefaultAsync(x => x.Id == p.LocalEstoqueId, ct);
+        return AdmissaoDocumentos.Gerar(p, emp, loja);
+    }
 
-    public static string HashTermos() =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", Termos))));
+    /// <summary>Carimbo do aceite eletrônico (vai no fim do documento aceito).</summary>
+    public static string Carimbo(AdmissaoProcesso p)
+    {
+        var br = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+        string H(DateTime? d) => d is null ? "" : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(d.Value, DateTimeKind.Utc), br).ToString("dd/MM/yyyy HH:mm:ss");
+        var emp = p.Etapa == AdmissaoProcesso.EtConcluido
+            ? $"<br><b>EMPREGADORA:</b> aprovado por {System.Net.WebUtility.HtmlEncode(p.FinalizadoPor)} em {H(p.FinalizadoEm)} (horário de Brasília)."
+            : "<br><b>EMPREGADORA:</b> aguardando aprovação.";
+        return $"<div class=\"carimbo\"><b>Formalização eletrônica</b><br><b>EMPREGADO(A):</b> {System.Net.WebUtility.HtmlEncode(p.Nome)}, CPF {p.Cpf} — aceito em {H(p.TermosAceitosEm)} (horário de Brasília), IP {System.Net.WebUtility.HtmlEncode(p.TermosIp)}, navegador: {System.Net.WebUtility.HtmlEncode(p.TermosUserAgent)}.<br>Código de verificação: {p.TermosHash}<br>Vale-transporte: {System.Net.WebUtility.HtmlEncode(p.OpcaoValeTransporte)}{emp}</div>";
+    }
 
     public static string Pasta(IWebHostEnvironment env)
     {
@@ -110,9 +116,41 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         return Ok(new
         {
             processo = p, documentos = docs, tiposDocumento = AdmissaoTextos.TiposDocumento,
-            obrigatorios = AdmissaoTextos.Obrigatorios, termos = AdmissaoTextos.Termos,
-            termosVersaoAtual = p.TermosHash is null || p.TermosHash == AdmissaoTextos.HashTermos(),
+            obrigatorios = AdmissaoTextos.Obrigatorios, politicas = AdmissaoDocumentos.Politicas,
+            documentosContrato = (await AdmissaoTextos.Documentos(db, p, ct)).Select(x => new { x.Chave, x.Titulo, x.Digital }),
         });
+    }
+
+    public record DocumentacaoReq(string? Representante, List<string>? Politicas, bool BancoHoras);
+
+    [HttpPut("{id:guid}/documentacao")]
+    public async Task<IActionResult> Documentacao(Guid id, [FromBody] DocumentacaoReq r, CancellationToken ct)
+    {
+        var p = await db.AdmissoesProcesso.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (p is null) return NotFound();
+        if (p.TermosAceitosEm is not null) return BadRequest(new { mensagem = "A candidata já aceitou o contrato; não dá para mudar." });
+        var pol = (r.Politicas ?? []).Where(AdmissaoDocumentos.Politicas.Contains).Distinct();
+        p.DefinirDocumentacao(r.Representante, string.Join('|', pol), r.BancoHoras);
+        await db.SaveChangesAsync(ct);
+        return Ok();
+    }
+
+    /// <summary>Documento para ver/imprimir. chave = contrato|anexo1..5 (gerado agora) ou "aceito" (texto que ela aceitou + carimbo).</summary>
+    [HttpGet("{id:guid}/documento/{chave}")]
+    public async Task<IActionResult> Documento(Guid id, string chave, CancellationToken ct)
+    {
+        var p = await db.AdmissoesProcesso.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (p is null) return NotFound();
+        if (chave == "aceito")
+        {
+            if (p.TermosTexto is null) return NotFound(new { mensagem = "Ainda não aceito." });
+            return Content(AdmissaoDocumentos.Pagina("Contrato aceito – " + p.Nome, p.TermosTexto + AdmissaoTextos.Carimbo(p)), "text/html; charset=utf-8");
+        }
+        var docs = await AdmissaoTextos.Documentos(db, p, ct);
+        var sel = chave == "todos" ? docs : docs.Where(x => x.Chave == chave).ToList();
+        if (sel.Count == 0) return NotFound();
+        return Content(AdmissaoDocumentos.Pagina(sel[0].Titulo + " – " + p.Nome,
+            string.Join("<hr class=\"quebra\">", sel.Select(x => x.Html))), "text/html; charset=utf-8");
     }
 
     public record SalvarReq(Guid EmpresaId, Guid LocalEstoqueId, string Cpf, string Nome, string Celular, string? Email,
@@ -214,7 +252,12 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
             if (p.TermosAceitosEm is null) return BadRequest(new { mensagem = "A candidata ainda não aceitou os termos." });
             p.Concluir(NomeUsuario);
         }
-        else if (AdmissaoProcesso.Etapas.Contains(r.Etapa) && r.Etapa != AdmissaoProcesso.EtCancelado) p.AvancarPara(r.Etapa);
+        else if (AdmissaoProcesso.Etapas.Contains(r.Etapa) && r.Etapa != AdmissaoProcesso.EtCancelado)
+        {
+            if (r.Etapa == AdmissaoProcesso.EtTermos && string.IsNullOrWhiteSpace(p.Representante))
+                return BadRequest(new { mensagem = "Antes de liberar o contrato, informe quem assina pela empresa (Documentação)." });
+            p.AvancarPara(r.Etapa);
+        }
         else return BadRequest(new { mensagem = "Etapa inválida." });
         await db.SaveChangesAsync(ct);
         return Ok();
@@ -313,7 +356,11 @@ public class AdmissaoPublicaController(SistemaDbContext db, IWebHostEnvironment 
             p.Nome, p.Cpf, p.Celular, p.Email, p.Cargo, p.DataAdmissao, p.DataLimite, p.Etapa, p.AguardandoQuem,
             p.DadosJson, p.DadosEnviadosEm, p.ExameData, p.ExameLocal, p.TermosAceitosEm, p.Motivo, empresa, loja,
             documentos = docs, tiposDocumento = AdmissaoTextos.TiposDocumento.Where(t => t != "ASO (exame admissional)"),
-            obrigatorios = AdmissaoTextos.Obrigatorios, termos = AdmissaoTextos.Termos, termosHash = AdmissaoTextos.HashTermos(),
+            obrigatorios = AdmissaoTextos.Obrigatorios,
+            documentosContrato = p.Etapa == AdmissaoProcesso.EtTermos
+                ? (await AdmissaoTextos.Documentos(db, p, ct)).Where(x => x.Digital).Select(x => new { x.Titulo, x.Html })
+                : null,
+            termosHash = p.Etapa == AdmissaoProcesso.EtTermos ? AdmissaoDocumentos.Pacote(await AdmissaoTextos.Documentos(db, p, ct)).hash : null,
         });
     }
 
@@ -369,6 +416,15 @@ public class AdmissaoPublicaController(SistemaDbContext db, IWebHostEnvironment 
         return Ok();
     }
 
+    /// <summary>Cópia do contrato aceito, para a candidata guardar/imprimir.</summary>
+    [HttpGet("contrato")]
+    public async Task<IActionResult> Contrato(string token, CancellationToken ct)
+    {
+        var p = await Processo(token, ct);
+        if (p?.TermosTexto is null) return NotFound();
+        return Content(AdmissaoDocumentos.Pagina("Meu contrato", p.TermosTexto + AdmissaoTextos.Carimbo(p)), "text/html; charset=utf-8");
+    }
+
     public record TermosReq(string Hash, string? ValeTransporte);
 
     [HttpPost("termos")]
@@ -377,10 +433,11 @@ public class AdmissaoPublicaController(SistemaDbContext db, IWebHostEnvironment 
         var p = await Processo(token, ct);
         if (p is null) return NotFound();
         if (p.Etapa != AdmissaoProcesso.EtTermos) return BadRequest(new { mensagem = "Os termos não estão disponíveis nesta etapa." });
-        if (r.Hash != AdmissaoTextos.HashTermos()) return BadRequest(new { mensagem = "Os termos foram atualizados. Recarregue a página." });
+        var (texto, hash) = AdmissaoDocumentos.Pacote(await AdmissaoTextos.Documentos(db, p, ct));
+        if (r.Hash != hash) return BadRequest(new { mensagem = "O contrato foi atualizado pela empresa. Recarregue a página e leia de novo." });
         if (string.IsNullOrWhiteSpace(r.ValeTransporte)) return BadRequest(new { mensagem = "Informe se deseja vale-transporte." });
         var ua = Request.Headers.UserAgent.ToString();
-        p.AceitarTermos(r.Hash, HttpContext.Connection.RemoteIpAddress?.ToString(), ua.Length > 300 ? ua[..300] : ua,
+        p.AceitarTermos(hash, texto, HttpContext.Connection.RemoteIpAddress?.ToString(), ua.Length > 300 ? ua[..300] : ua,
             r.ValeTransporte.Length > 300 ? r.ValeTransporte[..300] : r.ValeTransporte);
         await db.SaveChangesAsync(ct);
         return Ok();

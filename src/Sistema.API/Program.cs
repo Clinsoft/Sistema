@@ -153,6 +153,11 @@ RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.GerarEscalaJob>(
     job => job.ExecutarAsync(),
     "0 6 10 * *", optsBR);   // dia 10, 06:00 BRT (o job só age nos meses ímpares)
 
+RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.AdmissaoPrazoJob>(
+    "admissao-prazo",
+    job => job.ExecutarAsync(),
+    "30 3 * * *", optsBR);   // 03:30 BRT — cancela processo vencido esperando a candidata
+
 RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.EstoqueAlertaJob>(
     "estoque-alerta-minimo",
     job => job.ExecutarAsync(),

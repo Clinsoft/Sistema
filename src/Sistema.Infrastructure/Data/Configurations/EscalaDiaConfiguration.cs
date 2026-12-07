@@ -61,3 +61,53 @@ public class EscalaAceiteConfiguration : IEntityTypeConfiguration<EscalaAceite>
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class AdmissaoProcessoConfiguration : IEntityTypeConfiguration<AdmissaoProcesso>
+{
+    public void Configure(EntityTypeBuilder<AdmissaoProcesso> b)
+    {
+        b.ToTable("AdmissoesProcesso");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Codigo).HasMaxLength(12).IsRequired();
+        b.Property(x => x.Token).HasMaxLength(64).IsRequired();
+        b.Property(x => x.Cpf).HasMaxLength(14).IsRequired();
+        b.Property(x => x.Nome).HasMaxLength(150).IsRequired();
+        b.Property(x => x.Celular).HasMaxLength(20).IsRequired();
+        b.Property(x => x.Email).HasMaxLength(150);
+        b.Property(x => x.Cargo).HasMaxLength(80).IsRequired();
+        b.Property(x => x.Salario).HasPrecision(18, 2);
+        b.Property(x => x.DataAdmissao).HasColumnType("date");
+        b.Property(x => x.DataLimite).HasColumnType("date");
+        b.Property(x => x.PeriodoExperiencia).HasMaxLength(20);
+        b.Property(x => x.Etapa).HasMaxLength(30).IsRequired();
+        b.Property(x => x.AguardandoQuem).HasMaxLength(20).IsRequired();
+        b.Property(x => x.DadosJson).HasColumnType("nvarchar(max)");
+        b.Property(x => x.ExameLocal).HasMaxLength(200);
+        b.Property(x => x.TermosHash).HasMaxLength(64);
+        b.Property(x => x.TermosIp).HasMaxLength(64);
+        b.Property(x => x.TermosUserAgent).HasMaxLength(300);
+        b.Property(x => x.OpcaoValeTransporte).HasMaxLength(300);
+        b.Property(x => x.FinalizadoPor).HasMaxLength(100);
+        b.Property(x => x.CanceladoPor).HasMaxLength(30);
+        b.Property(x => x.Motivo).HasMaxLength(500);
+        b.HasIndex(x => x.Token).IsUnique();
+        b.HasIndex(x => new { x.EmpresaId, x.Etapa });
+        b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class AdmissaoDocumentoConfiguration : IEntityTypeConfiguration<AdmissaoDocumento>
+{
+    public void Configure(EntityTypeBuilder<AdmissaoDocumento> b)
+    {
+        b.ToTable("AdmissoesDocumento");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Tipo).HasMaxLength(60).IsRequired();
+        b.Property(x => x.NomeOriginal).HasMaxLength(200).IsRequired();
+        b.Property(x => x.Arquivo).HasMaxLength(100).IsRequired();
+        b.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
+        b.Property(x => x.EnviadoPor).HasMaxLength(20).IsRequired();
+        b.HasIndex(x => x.ProcessoId);
+        b.Ignore(x => x.DomainEvents);
+    }
+}

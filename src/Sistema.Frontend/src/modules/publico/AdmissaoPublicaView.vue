@@ -50,9 +50,24 @@
 
                 <div class="sec">Documentos (números)</div>
                 <v-text-field v-model="d.rg" label="RG*" v-bind="f" />
-                <v-text-field v-model="d.rgOrgao" label="Órgão emissor / UF" v-bind="f" />
-                <v-text-field v-model="d.pis" label="PIS/NIS (se tiver)" v-bind="f" />
+                <v-text-field v-model="d.rgOrgao" label="Órgão emissor / UF*" v-bind="f" />
+                <v-text-field v-model="d.rgEmissao" label="Data de emissão do RG" type="date" v-bind="f" />
+                <v-text-field v-model="d.pis" label="PIS/NIS (se tiver — está na CTPS digital ou no app Caixa)" v-bind="f" />
+                <v-select v-model="d.primeiroEmprego" :items="['Não','Sim']" label="É o seu primeiro emprego registrado?*" v-bind="f" />
+                <v-select v-model="d.ctpsTipo" :items="['Digital','Física (papel)']" label="Carteira de trabalho*" v-bind="f" />
+                <div v-if="d.ctpsTipo === 'Física (papel)'" class="d-flex ga-2">
+                  <v-text-field v-model="d.ctpsNumero" label="CTPS nº" v-bind="f" />
+                  <v-text-field v-model="d.ctpsSerie" label="Série" v-bind="f" />
+                  <v-text-field v-model="d.ctpsUf" label="UF" v-bind="f" style="max-width:80px" />
+                </div>
                 <v-text-field v-model="d.titulo" label="Título de eleitor" v-bind="f" />
+                <div class="d-flex ga-2">
+                  <v-text-field v-model="d.tituloZona" label="Zona" v-bind="f" />
+                  <v-text-field v-model="d.tituloSecao" label="Seção" v-bind="f" />
+                </div>
+                <v-text-field v-if="d.sexo === 'Masculino'" v-model="d.reservista" label="Certificado de reservista nº" v-bind="f" />
+                <v-text-field v-model="d.cnh" label="CNH nº e categoria (se tiver)" v-bind="f" />
+                <v-select v-model="d.deficiencia" :items="['Não','Física','Auditiva','Visual','Intelectual','Mental','Reabilitado(a)']" label="Possui deficiência?*" v-bind="f" />
 
                 <div class="sec">Endereço</div>
                 <v-text-field v-model="d.cep" label="CEP*" inputmode="numeric" v-bind="f" @blur="buscarCep" />
@@ -181,7 +196,8 @@ const f = { density: 'compact', variant: 'outlined', hideDetails: true, class: '
 const escolaridades = ['Fundamental incompleto', 'Fundamental completo', 'Médio incompleto', 'Médio completo', 'Superior incompleto', 'Superior completo']
 
 const vazio = () => ({ dataNascimento: '', sexo: '', estadoCivil: '', racaCor: '', escolaridade: '', nomeMae: '', nomePai: '',
-  naturalidade: '', nacionalidade: 'Brasileira', email: '', rg: '', rgOrgao: '', pis: '', titulo: '', cep: '', logradouro: '', numero: '', complemento: '',
+  naturalidade: '', nacionalidade: 'Brasileira', email: '', rg: '', rgOrgao: '', rgEmissao: '', pis: '', primeiroEmprego: '', ctpsTipo: 'Digital', ctpsNumero: '', ctpsSerie: '', ctpsUf: '',
+  titulo: '', tituloZona: '', tituloSecao: '', reservista: '', cnh: '', deficiencia: 'Não', cep: '', logradouro: '', numero: '', complemento: '',
   bairro: '', cidade: '', uf: '', pix: '', banco: '', agencia: '', conta: '', emergenciaNome: '', emergenciaFone: '',
   dependentes: [] as any[], uniforme: '' })
 const d = ref<any>(vazio())
@@ -231,7 +247,7 @@ async function apagarDoc(id: string) {
 }
 
 const obrigCampos: [string, string][] = [['dataNascimento', 'data de nascimento'], ['sexo', 'sexo'], ['estadoCivil', 'estado civil'],
-  ['racaCor', 'raça/cor'], ['escolaridade', 'escolaridade'], ['nomeMae', 'nome da mãe'], ['naturalidade', 'naturalidade'], ['nacionalidade', 'nacionalidade'], ['rg', 'RG'],
+  ['racaCor', 'raça/cor'], ['escolaridade', 'escolaridade'], ['nomeMae', 'nome da mãe'], ['naturalidade', 'naturalidade'], ['nacionalidade', 'nacionalidade'], ['rg', 'RG'], ['rgOrgao', 'órgão emissor do RG'], ['primeiroEmprego', 'primeiro emprego'], ['ctpsTipo', 'carteira de trabalho'], ['deficiencia', 'deficiência'],
   ['cep', 'CEP'], ['logradouro', 'rua'], ['numero', 'número'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['uf', 'UF'],
   ['emergenciaNome', 'contato de emergência'], ['emergenciaFone', 'telefone de emergência']]
 

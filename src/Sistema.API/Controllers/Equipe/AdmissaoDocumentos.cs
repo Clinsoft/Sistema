@@ -67,7 +67,7 @@ public static class AdmissaoDocumentos
         var nacionalidade = string.IsNullOrWhiteSpace(V("nacionalidade")) ? "brasileira" : V("nacionalidade").ToLower(Br);
         var estadoCivil = string.IsNullOrWhiteSpace(V("estadoCivil")) ? "[estado civil]" : V("estadoCivil").ToLower(Br);
         var repr = Campo(p.Representante, "[representante legal]");
-        var qualif = $"{nome}, {E(nacionalidade)}, {E(estadoCivil)}, {E(p.Cargo.ToLower(Br))}, RG nº {Campo(V("rg"))}, CPF nº {Cpf(p.Cpf)}, CTPS Digital, NIS/PIS nº {Campo(V("pis"), "[a cadastrar]")}, residente à {endEmp}";
+        var qualif = $"{nome}, {E(nacionalidade)}, {E(estadoCivil)}, {E(p.Cargo.ToLower(Br))}, RG nº {Campo(V("rg"))}, CPF nº {Cpf(p.Cpf)}, {(V("ctpsTipo").StartsWith("Física") && !string.IsNullOrWhiteSpace(V("ctpsNumero")) ? $"CTPS nº {E(V("ctpsNumero"))} série {E(V("ctpsSerie"))}/{E(V("ctpsUf"))}" : "CTPS Digital")}, NIS/PIS nº {Campo(V("pis"), "[a cadastrar]")}, residente à {endEmp}";
         var cab = $"<p class=\"empresa\">{razao}</p>";
         var partesTxt = $@"<h3>QUALIFICAÇÃO DAS PARTES</h3>
 <p><b>EMPREGADORA:</b> {razao}, pessoa jurídica de direito privado, inscrita no CNPJ sob nº {Cnpj(emp.Cnpj)}, com sede na {sedeEnd}, neste ato representada por {repr}, doravante EMPREGADORA.</p>

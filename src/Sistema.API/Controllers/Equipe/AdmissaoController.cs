@@ -146,6 +146,19 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
             if (p.TermosTexto is null) return NotFound(new { mensagem = "Ainda não aceito." });
             return Content(AdmissaoDocumentos.Pagina("Contrato aceito – " + p.Nome, p.TermosTexto + AdmissaoTextos.Carimbo(p)), "text/html; charset=utf-8");
         }
+        if (chave is "vt" or "ficha")
+        {
+            var emp = await db.Empresas.AsNoTracking().FirstAsync(x => x.Id == p.EmpresaId, ct);
+            if (chave == "vt")
+            {
+                var vt = AdmissaoFicha.DeclaracaoVT(p, emp);
+                return vt is null ? NotFound(new { mensagem = "A candidata ainda não escolheu o vale-transporte." })
+                    : Content(AdmissaoDocumentos.Pagina("Vale-transporte – " + p.Nome, vt), "text/html; charset=utf-8");
+            }
+            var loja = await db.LocaisEstoque.AsNoTracking().FirstOrDefaultAsync(x => x.Id == p.LocalEstoqueId, ct);
+            var anex = await db.AdmissoesDocumento.AsNoTracking().Where(x => x.ProcessoId == id).ToListAsync(ct);
+            return Content(AdmissaoDocumentos.Pagina("Ficha – " + p.Nome, AdmissaoFicha.Ficha(p, emp, loja, anex)), "text/html; charset=utf-8");
+        }
         var docs = await AdmissaoTextos.Documentos(db, p, ct);
         var sel = chave == "todos" ? docs : docs.Where(x => x.Chave == chave).ToList();
         if (sel.Count == 0) return NotFound();

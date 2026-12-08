@@ -18,6 +18,7 @@
       <v-tab value="lancamentos">Lançamentos</v-tab>
       <v-tab value="balancete">Balancete</v-tab>
       <v-tab value="xml">Download XML</v-tab>
+      <v-tab value="admissoes" @click="carregarAdmissoes">Admissões</v-tab>
       <v-tab value="contadores">Contadores</v-tab>
     </v-tabs>
 
@@ -144,6 +145,34 @@
               @click="baixarXml(item.ano, item.mes)">
               Baixar ZIP
             </v-btn>
+          </template>
+        </v-data-table>
+      </v-card>
+    </div>
+
+    <!-- ── ADMISSÕES ────────────────────────────────────── -->
+    <div v-if="aba==='admissoes'">
+      <v-card rounded="xl" elevation="1" class="mb-4 pa-4">
+        <div class="text-subtitle-1 font-weight-bold mb-1">
+          <v-icon icon="mdi-account-plus-outline" color="primary" class="mr-1"/> Admissões de colaboradores
+        </div>
+        <div class="text-body-2 text-medium-emphasis">
+          Cada pacote (ZIP) traz a <b>ficha de admissão</b> com os dados para o registro/eSocial, o <b>contrato e anexos aceitos</b>
+          eletronicamente (com data, hora e IP), a <b>declaração de vale-transporte</b> e as fotos dos <b>documentos</b> enviados pela colaboradora.
+        </div>
+      </v-card>
+      <v-card rounded="xl" elevation="1">
+        <v-data-table :headers="headersAdm" :items="admissoes" :loading="carregandoAdm" density="comfortable" hover
+          no-data-text="Nenhuma admissão com dados enviados.">
+          <template #item.dataAdmissao="{ item }">{{ new Date(item.dataAdmissao).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) }}</template>
+          <template #item.salario="{ item }">{{ item.salario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }}</template>
+          <template #item.etapa="{ item }">
+            <v-chip size="small" variant="tonal" :color="item.etapa === 'Concluido' ? 'success' : 'warning'">{{ rotEtapa[item.etapa] ?? item.etapa }}</v-chip>
+            <v-chip v-if="item.termosAceitosEm" size="small" variant="tonal" color="primary" class="ml-1">contrato aceito</v-chip>
+          </template>
+          <template #item.actions="{ item }">
+            <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-download-box-outline"
+              :loading="baixandoAdm === item.id" @click="baixarAdmissao(item)">Baixar ZIP</v-btn>
           </template>
         </v-data-table>
       </v-card>
@@ -506,6 +535,31 @@ async function baixarXml(ano: number, mes: number) {
     URL.revokeObjectURL(url)
   } catch { notif.erro('Nenhum XML encontrado para o período selecionado.') }
   finally { baixandoXml.value = '' }
+}
+
+// ── Admissões ─────────────────────────────────────────────────────
+const admissoes = ref<any[]>([])
+const carregandoAdm = ref(false)
+const baixandoAdm = ref('')
+const headersAdm = [
+  { title: 'Colaborador(a)', key: 'nome' }, { title: 'Cargo', key: 'cargo' }, { title: 'Unidade', key: 'loja' },
+  { title: 'Admissão', key: 'dataAdmissao' }, { title: 'Salário', key: 'salario' }, { title: 'Situação', key: 'etapa' },
+  { title: 'Docs', key: 'docs' }, { title: '', key: 'actions', sortable: false, align: 'end' as const },
+]
+const rotEtapa: Record<string, string> = { DadosColaborador: 'Conferindo dados', ExameAdmissional: 'Exame admissional', Termos: 'Aguardando aceite', Aprovacao: 'Aprovação', Concluido: 'Concluída' }
+async function carregarAdmissoes() {
+  carregandoAdm.value = true
+  try { admissoes.value = (await api.get('/admissao-contador', { params: { empresaId: auth.empresaId } })).data }
+  catch { /* silencioso */ } finally { carregandoAdm.value = false }
+}
+async function baixarAdmissao(item: any) {
+  baixandoAdm.value = item.id
+  try {
+    const r = await api.get(`/admissao-contador/${item.id}/pacote`, { responseType: 'blob', timeout: 120000 })
+    const url = URL.createObjectURL(new Blob([r.data], { type: 'application/zip' }))
+    const a = document.createElement('a'); a.href = url; a.download = `Admissao - ${item.nome}.zip`; a.click()
+    URL.revokeObjectURL(url)
+  } catch { notif.erro('Não foi possível baixar o pacote.') } finally { baixandoAdm.value = '' }
 }
 
 // ── Contadores ────────────────────────────────────────────────────

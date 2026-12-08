@@ -106,7 +106,7 @@
               <div class="sec">Dados enviados pela candidata</div>
               <div v-if="!dados" class="text-caption text-medium-emphasis">Ainda não preenchido.</div>
               <template v-else>
-                <div v-for="[k, rot] in camposDados" :key="k" v-show="dados[k]" class="kv"><span>{{ rot }}</span>{{ k === 'dataNascimento' ? br(dados[k]) : dados[k] }}</div>
+                <div v-for="[k, rot] in camposDados" :key="k" v-show="dados[k]" class="kv"><span>{{ rot }}</span>{{ ['dataNascimento','rgEmissao'].includes(k) ? br(dados[k]) : dados[k] }}</div>
                 <div v-if="dados.dependentes?.length" class="kv"><span>Dependentes</span>
                   <div><div v-for="(x, i) in dados.dependentes" :key="i">{{ x.nome }} ({{ x.parentesco }}) {{ x.cpf }} {{ br(x.nascimento) }}</div></div>
                 </div>
@@ -146,7 +146,9 @@
                 ✅ Aceito em {{ dataHora(det.processo.termosAceitosEm) }} · IP {{ det.processo.termosIp }}<br>
                 Vale-transporte: <b>{{ det.processo.opcaoValeTransporte }}</b><br>
                 <v-btn size="small" variant="tonal" color="green" class="mt-1" prepend-icon="mdi-file-certificate-outline" @click="abrirDoc('aceito')">Contrato aceito (com registro)</v-btn>
+                <v-btn size="small" variant="tonal" class="mt-1 ml-1" prepend-icon="mdi-bus" @click="abrirDoc('vt')">Declaração de vale-transporte</v-btn>
               </div>
+              <v-btn v-if="det.processo.dadosEnviadosEm" size="small" variant="text" class="mt-1" prepend-icon="mdi-card-account-details-outline" @click="abrirDoc('ficha')">Ficha de admissão (vai p/ o contador)</v-btn>
               <template v-else>
                 <v-text-field v-model="docForm.representante" label="Quem assina pela empresa*" placeholder="Nome, cargo (ex.: sócio-administrador)"
                   density="compact" hide-details variant="outlined" class="mb-1" />
@@ -215,7 +217,8 @@ const colunas = [
 ]
 const camposDados: [string, string][] = [['dataNascimento', 'Nascimento'], ['sexo', 'Sexo'], ['estadoCivil', 'Estado civil'], ['racaCor', 'Raça/cor'],
   ['escolaridade', 'Escolaridade'], ['nomeMae', 'Mãe'], ['nomePai', 'Pai'], ['naturalidade', 'Naturalidade'], ['email', 'E-mail'], ['rg', 'RG'],
-  ['rgOrgao', 'Órgão'], ['pis', 'PIS'], ['titulo', 'Título'], ['cep', 'CEP'], ['logradouro', 'Rua'], ['numero', 'Nº'], ['complemento', 'Compl.'],
+  ['rgOrgao', 'Órgão'], ['rgEmissao', 'Emissão RG'], ['pis', 'PIS'], ['primeiroEmprego', '1º emprego'], ['ctpsTipo', 'CTPS'], ['ctpsNumero', 'CTPS nº'], ['ctpsSerie', 'Série'], ['ctpsUf', 'UF CTPS'],
+  ['titulo', 'Título'], ['tituloZona', 'Zona'], ['tituloSecao', 'Seção'], ['reservista', 'Reservista'], ['cnh', 'CNH'], ['deficiencia', 'Deficiência'], ['cep', 'CEP'], ['logradouro', 'Rua'], ['numero', 'Nº'], ['complemento', 'Compl.'],
   ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['pix', 'Pix'], ['banco', 'Banco'], ['agencia', 'Agência'], ['conta', 'Conta'],
   ['emergenciaNome', 'Emergência'], ['emergenciaFone', 'Tel. emergência'], ['uniforme', 'Uniforme']]
 

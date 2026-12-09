@@ -213,7 +213,8 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
     public record EnviarReq(string UrlBase);
 
     /// <summary>Envia o link para a candidata pelo WhatsApp da loja. Número novo está fora da janela de 24h,
-    /// então tenta texto e, se a Meta recusar, o template "admissao_convite" ({{1}}=nome, {{2}}=empresa, {{3}}=link).</summary>
+    /// então vai DIRETO o template "admissao_convite" ({{1}}=nome, {{2}}=empresa, {{3}}=link). Texto livre fora da
+    /// janela é aceito pela API mas falha depois no webhook (131047) — por isso só é usado se o template falhar.</summary>
     [HttpPost("{id:guid}/enviar-whatsapp")]
     public async Task<IActionResult> EnviarWhatsApp(Guid id, [FromBody] EnviarReq r, CancellationToken ct)
     {
@@ -228,17 +229,16 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
             return BadRequest(new { mensagem = "WhatsApp da loja não configurado. Use 'Copiar link'.", link });
 
         var empresa = await db.Empresas.AsNoTracking().Where(x => x.Id == p.EmpresaId).Select(x => x.NomeFantasia).FirstOrDefaultAsync(ct) ?? "a empresa";
+        if (empresa.Replace(" ", "").Contains("ECOGRANEL", StringComparison.OrdinalIgnoreCase)) empresa = "EcoGranel";
         var primeiro = p.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? p.Nome;
         var fone = p.Celular.StartsWith("55") ? p.Celular : "55" + p.Celular;
         var texto = $"Olá {primeiro}! Seja bem-vinda à {empresa}. Para seguir com a sua admissão, preencha seus dados e envie seus documentos pelo link: {link}";
 
-        var (ok, wam, erro) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, fone, texto);
-        string? erroT = null;
+        var (ok, wam, erroT) = await whats.EnviarTemplate(cfg.PhoneNumberId, cfg.AccessToken, fone,
+            "admissao_convite", "pt_BR", [primeiro, empresa, link]);
+        string? erro = null;
         if (!ok)
-        {
-            (ok, wam, erroT) = await whats.EnviarTemplate(cfg.PhoneNumberId, cfg.AccessToken, fone,
-                "admissao_convite", "pt_BR", [primeiro, empresa, link]);
-        }
+            (ok, wam, erro) = await whats.EnviarTexto(cfg.PhoneNumberId, cfg.AccessToken, fone, texto);
         if (!ok)
         {
             logger.LogWarning("[Admissão] WhatsApp não enviou {Cod}: {E1} / {E2}", p.Codigo, erro, erroT);

@@ -223,6 +223,16 @@ public class WhatsAppSlaJob(SistemaDbContext db, ILogger<WhatsAppSlaJob> logger)
         var bloqueados = (await db.NumerosBloqueadosWhatsApp.AsNoTracking()
             .Where(b => empresaFiltro == null || b.EmpresaId == empresaFiltro)
             .Select(b => b.Telefone).ToListAsync()).ToHashSet();
+        // Candidatas da admissão: conversa só do gestor, não conta SLA das atendentes.
+        foreach (var c in await db.AdmissoesProcesso.AsNoTracking()
+                     .Where(p => empresaFiltro == null || p.EmpresaId == empresaFiltro)
+                     .Select(p => p.Celular).ToListAsync())
+        {
+            var d = SoDigitos(c ?? "");
+            if (d.Length < 10) continue;
+            if (d.StartsWith("55") && d.Length >= 12) d = d[2..];
+            bloqueados.Add(d); bloqueados.Add("55" + d);
+        }
 
         var jaPenalizadas = (await db.PenalidadesAtendimentoWhatsApp.AsNoTracking()
             .Where(p => p.DataOcorrencia >= agoraLocal.AddDays(-40))

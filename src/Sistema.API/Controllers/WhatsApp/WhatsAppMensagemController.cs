@@ -644,8 +644,8 @@ public class WhatsAppMensagemController(
             .OrderByDescending(c => c.ultimaData)
             .ToListAsync(ct);
 
-        // O atendente não vê as conversas dos números internos (gestor/resumo).
-        var internos = User.IsInRole("Atendente") ? await NumerosInternosAsync(empresaId, ct) : new HashSet<string>();
+        // Só o gestor vê as conversas de candidatas da admissão.
+        var internos = !EhGestor ? await NumerosInternosAsync(empresaId, ct) : new HashSet<string>();
 
         var limite = DateTime.UtcNow.AddHours(-24);
         var conversas = brutas
@@ -664,24 +664,36 @@ public class WhatsAppMensagemController(
     }
 
     /// <summary>Mensagens de uma conversa (marca as recebidas como lidas).</summary>
-    // Números "internos": DESATIVADO. O resumo diário é enviado por template direto ao celular
-    // do gestor (ResumoDiarioJob) e NUNCA é gravado na caixa de entrada — então esconder a
-    // conversa do número do resumo só ocultava o bate-papo normal do atendente, sem proteger
-    // nada. Retorna vazio para que o atendente veja/atenda essas conversas; o resumo segue
-    // privado (fora do inbox). Para reativar o filtro, repovoar o set por TelefoneResumoDiario.
+    // Números "internos": conversas que só o gestor vê. Hoje = celulares de candidatas
+    // do processo de admissão (convite/link da admissão sai pelo WhatsApp da loja e as
+    // funcionárias não podem saber que estamos contratando). Guarda com e sem o 55.
     private async Task<HashSet<string>> NumerosInternosAsync(Guid empresaId, CancellationToken ct)
     {
-        await Task.CompletedTask;
-        return new HashSet<string>();
+        var cels = await db.AdmissoesProcesso.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId).Select(p => p.Celular).ToListAsync(ct);
+        return VariantesTelefone(cels);
     }
+    internal static HashSet<string> VariantesTelefone(IEnumerable<string?> tels)
+    {
+        var set = new HashSet<string>();
+        foreach (var t in tels)
+        {
+            var d = SoDigitos(t);
+            if (d.Length < 10) continue;
+            if (d.StartsWith("55") && d.Length >= 12) d = d[2..];
+            set.Add(d); set.Add("55" + d);
+        }
+        return set;
+    }
+    private bool EhGestor => User.IsInRole("Administrador") || User.IsInRole("Gerente");
     private static string SoDigitos(string? v) => new((v ?? "").Where(char.IsDigit).ToArray());
 
     [HttpGet("/api/whatsapp/conversas/{telefone}/mensagens")]
     [Authorize]
     public async Task<IActionResult> MensagensConversa(string telefone, [FromQuery] Guid empresaId, [FromQuery] Guid? localEstoqueId, CancellationToken ct)
     {
-        // Atendente não abre conversas de números internos (gestor/resumo).
-        if (User.IsInRole("Atendente") && (await NumerosInternosAsync(empresaId, ct)).Contains(SoDigitos(telefone)))
+        // Só o gestor abre conversas de candidatas da admissão.
+        if (!EhGestor && (await NumerosInternosAsync(empresaId, ct)).Contains(SoDigitos(telefone)))
             return Ok(Array.Empty<object>());
 
         var msgs = await db.MensagensWhatsApp
@@ -887,7 +899,7 @@ public class WhatsAppMensagemController(
     [Authorize]
     public async Task<IActionResult> NaoLidas([FromQuery] Guid empresaId, [FromQuery] Guid? localEstoqueId, CancellationToken ct)
     {
-        var internos = User.IsInRole("Atendente")
+        var internos = !EhGestor
             ? (await NumerosInternosAsync(empresaId, ct)).ToList() : new List<string>();
         var total = await db.MensagensWhatsApp.CountAsync(
             m => m.EmpresaId == empresaId

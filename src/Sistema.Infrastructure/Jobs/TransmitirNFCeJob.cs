@@ -19,13 +19,21 @@ public class TransmitirNFCeJob(
     INFeTransmissaoService transmissao,
     ILogger<TransmitirNFCeJob> logger)
 {
-    // Backoff: 1min, 3min, 10min, 30min, 1h, 2h — cobre instabilidades de SEFAZ.
+    // Os dois primeiros (5s e 20s) cobrem o job que começa antes do commit da venda
+    // (a SEFAZ recusa com cStat 704 se a NFC-e chegar minutos após a emissão).
+    // Backoff seguinte: 1min, 3min, 10min, 30min, 1h, 2h — cobre instabilidades de SEFAZ.
     // Depois disso, a nota fica 'Transmitindo' e o RetransmitirNotasPendentesJob assume.
-    [AutomaticRetry(Attempts = 6, DelaysInSeconds = new[] { 60, 180, 600, 1800, 3600, 7200 })]
+    [AutomaticRetry(Attempts = 8, DelaysInSeconds = new[] { 5, 20, 60, 180, 600, 1800, 3600, 7200 })]
     public async Task ExecutarAsync(Guid notaId)
     {
         var nota = await db.NotasFiscais.FirstOrDefaultAsync(n => n.Id == notaId);
-        if (nota is null) { logger.LogWarning("[NFCe] Nota {Id} não encontrada.", notaId); return; }
+        // O job é enfileirado dentro da transação da venda: a nota pode ainda não estar
+        // visível. Lança para o Hangfire re-tentar — retornar aqui daria o job como concluído.
+        if (nota is null)
+        {
+            logger.LogWarning("[NFCe] Nota {Id} ainda não gravada (vai re-tentar).", notaId);
+            throw new InvalidOperationException($"NFC-e {notaId} ainda não gravada.");
+        }
 
         // Idempotente: se já resolveu, não reenvia (evita duplicidade na SEFAZ).
         if (nota.Status is StatusNF.Autorizada or StatusNF.Cancelada or StatusNF.Inutilizada

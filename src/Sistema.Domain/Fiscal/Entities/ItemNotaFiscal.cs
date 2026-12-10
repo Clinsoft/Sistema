@@ -96,6 +96,14 @@ public class ItemNotaFiscal : Entity
         ValorCofins = Math.Round(ValorTotal * aliqCofins / 100, 2);
     }
 
+    /// <summary>Acrescenta desconto ao item e recalcula os impostos sobre o novo valor.</summary>
+    public void AcrescentarDesconto(decimal valor)
+    {
+        ValorDesconto += valor;
+        ValorTotal -= valor;
+        CalcularImpostos(CstIcms, CsosnIcms, AliquotaIcms, CstPisCofins, AliquotaPis, AliquotaCofins);
+    }
+
     /// <summary>
     /// Devolução (Simples Nacional, CSOSN 900): ICMS NÃO é recalculado — espelha os
     /// valores da nota de entrada do fornecedor (base, alíquota e valor), para que ele

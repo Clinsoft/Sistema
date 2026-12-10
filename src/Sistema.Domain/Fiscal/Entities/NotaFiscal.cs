@@ -89,6 +89,23 @@ public class NotaFiscal : Entity
         RecalcularTotais();
     }
 
+    /// <summary>
+    /// Iguala o total da nota ao valor efetivamente cobrado quando sobra diferença de
+    /// CENTAVOS (arredondamento do peso/balança, ou cliente que paga 15,00 em 15,06),
+    /// lançando-a como desconto no maior item. Sem isso a SEFAZ rejeita (cStat 865:
+    /// pagamentos menores que o total da nota). Diferença maior que R$ 0,50 não é
+    /// arredondamento: fica como está, para a rejeição aparecer.
+    /// </summary>
+    public void AjustarCentavosAoPago(decimal valorCobrado)
+    {
+        var diferenca = Math.Round(TotalNota - valorCobrado, 2);
+        if (diferenca <= 0m || diferenca > 0.50m) return;
+        var maior = _itens.OrderByDescending(i => i.ValorTotal).FirstOrDefault();
+        if (maior is null || maior.ValorTotal <= diferenca) return;
+        maior.AcrescentarDesconto(diferenca);
+        RecalcularTotais();
+    }
+
     /// <summary>Marca a nota como devolução (finNFe=4) referenciando a NF-e de entrada do fornecedor.</summary>
     public void DefinirDevolucao(string chaveEntrada, Guid entradaNFeId)
     {

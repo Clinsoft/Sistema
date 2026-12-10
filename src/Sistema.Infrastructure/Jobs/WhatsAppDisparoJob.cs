@@ -167,7 +167,8 @@ public class WhatsAppDisparoJob(
             // Vencimento mais próximo primeiro: os itens mais urgentes aparecem no topo
             // (a lista corta em maxItens, então os urgentes não podem ficar de fora).
             orderby pr.DataFim
-            select new { p.Descricao, p.PrecoVenda, pr.TipoDesconto, pr.Desconto }
+            select new { p.Descricao, p.PrecoVenda, pr.TipoDesconto, pr.Desconto,
+                pr.Nome, ProdutoId = p.Id, pr.LocalEstoqueId, pr.DataFim }
         ).ToListAsync();
 
         if (ofertas.Count == 0)
@@ -176,17 +177,40 @@ public class WhatsAppDisparoJob(
             return;
         }
 
+        // Lote/validade da oferta: o ValidadeJob cria a "OFERTA —" com DataFim = validade do
+        // lote que está vencendo naquela loja, então esse par identifica o lote exato.
+        var idsOferta = ofertas.Select(o => o.ProdutoId).Distinct().ToList();
+        var lotesOferta = await db.Lotes.AsNoTracking()
+            .Where(l => l.EmpresaId == empresaId && idsOferta.Contains(l.ProdutoId) && l.DataValidade != null)
+            .Select(l => new { l.ProdutoId, l.LocalEstoqueId, l.NumeroLote, l.DataValidade, l.Quantidade })
+            .ToListAsync();
+        string LoteValidade(string nomePromo, Guid produtoId, Guid? loja, DateTime? dataFim)
+        {
+            if (!nomePromo.StartsWith("OFERTA —") || dataFim is null) return "";
+            var val = dataFim.Value.Date;
+            var numeros = lotesOferta
+                .Where(l => l.ProdutoId == produtoId && l.LocalEstoqueId == loja && l.DataValidade!.Value.Date == val)
+                .OrderByDescending(l => l.Quantidade)
+                // A Meta rejeita quebra de linha/tab/espaços repetidos dentro da variável.
+                .Select(l => System.Text.RegularExpressions.Regex.Replace(l.NumeroLote ?? "", @"\s+", " ").Trim())
+                .Where(n => n.Length > 0).Distinct().ToList();
+            // Sem lote com essa validade: não dá para afirmar nada ao cliente.
+            if (numeros.Count == 0) return "";
+            return $" (lote {string.Join(" e ", numeros)}, val. {val:dd/MM/yyyy})";
+        }
+
         // Monta a lista em UMA linha (a Meta não aceita quebra de linha dentro de variável).
         const int maxItens = 10;
-        string LinhaOferta(decimal precoDe, decimal desc, string tipoDesc, string nome)
+        string LinhaOferta(decimal precoDe, decimal desc, string tipoDesc, string nome, string lote)
         {
             var precoPromo = tipoDesc == "Percentual"
                 ? Math.Round(precoDe * (1 - desc / 100m), 2)
                 : precoDe - desc;
-            return $"{nome} de R$ {precoDe.ToString("0.00", ptBR)} por R$ {precoPromo.ToString("0.00", ptBR)}";
+            return $"{nome}{lote} de R$ {precoDe.ToString("0.00", ptBR)} por R$ {precoPromo.ToString("0.00", ptBR)}";
         }
         var listaTxt = string.Join(" • ",
-            ofertas.Take(maxItens).Select(o => LinhaOferta(o.PrecoVenda, o.Desconto, o.TipoDesconto, o.Descricao)));
+            ofertas.Take(maxItens).Select(o => LinhaOferta(o.PrecoVenda, o.Desconto, o.TipoDesconto, o.Descricao,
+                LoteValidade(o.Nome, o.ProdutoId, o.LocalEstoqueId, o.DataFim))));
         if (ofertas.Count > maxItens)
             listaTxt += $" • e mais {ofertas.Count - maxItens} ofertas na loja";
         var descontoTxt = $"{ofertas[0].Desconto:0}% de desconto";
@@ -194,17 +218,18 @@ public class WhatsAppDisparoJob(
         // Versão "linhas" (template novo, 1 produto por linha): 5 slots, cada um em uma
         // linha ÚNICA — a quebra de linha fica no CORPO do template, não na variável.
         // Nome curto p/ não estourar; slot sem oferta recebe "—" (a Meta rejeita vazio).
-        string LinhaCurta(string nome, decimal precoDe, decimal desc, string tipoDesc)
+        string LinhaCurta(string nome, decimal precoDe, decimal desc, string tipoDesc, string lote)
         {
             var precoPromo = tipoDesc == "Percentual"
                 ? Math.Round(precoDe * (1 - desc / 100m), 2)
                 : precoDe - desc;
             var nm = nome.Trim();
             if (nm.Length > 42) nm = nm[..41].TrimEnd() + "…";
-            return $"{nm} — de R$ {precoDe.ToString("0.00", ptBR)} por R$ {precoPromo.ToString("0.00", ptBR)}";
+            return $"{nm}{lote} — de R$ {precoDe.ToString("0.00", ptBR)} por R$ {precoPromo.ToString("0.00", ptBR)}";
         }
         var linhas = ofertas.Take(5)
-            .Select(o => LinhaCurta(o.Descricao, o.PrecoVenda, o.Desconto, o.TipoDesconto)).ToList();
+            .Select(o => LinhaCurta(o.Descricao, o.PrecoVenda, o.Desconto, o.TipoDesconto,
+                LoteValidade(o.Nome, o.ProdutoId, o.LocalEstoqueId, o.DataFim))).ToList();
         while (linhas.Count < 5) linhas.Add("—");
 
         // Clientes que ainda não receberam promoção hoje (forcar=true ignora o limite diário).

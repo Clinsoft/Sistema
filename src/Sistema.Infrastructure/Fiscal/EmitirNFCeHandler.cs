@@ -224,6 +224,9 @@ public class EmitirNFCeHandler(
                 pagamentos[idx] = (pagamentos[idx].TPag, Math.Max(0m, pagamentos[idx].VPag - excedente));
                 pagamentos = pagamentos.Where(p => p.VPag > 0m).ToList();
             }
+            // Centavos de arredondamento: a nota não pode passar do que foi cobrado (cStat 865).
+            nfce.AjustarCentavosAoPago(Math.Min(evt.Total, pagamentos.Sum(p => p.VPag)));
+
             var xmlAssinado = NFeXmlBuilder.GerarXmlAssinadoComChave(nfce, empresa, config, chave44, pagamentos);
             nfce.RegistrarTransmissao(chave44, xmlAssinado);   // status Transmitindo + guarda o XML assinado
         }

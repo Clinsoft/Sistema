@@ -62,14 +62,14 @@
     </v-dialog>
 
     <!-- Detalhe -->
-    <v-dialog v-model="dlg" max-width="860" scrollable>
+    <v-dialog v-model="dlg" max-width="860" scrollable :persistent="pendente">
       <v-card v-if="det">
         <v-card-title class="d-flex align-center">
           <div>
             <div>{{ det.processo.nome }}</div>
             <div class="text-caption">#{{ det.processo.codigo }} · {{ det.processo.cargo }} · {{ status(det.processo).t }}</div>
           </div>
-          <v-spacer /><v-btn icon="mdi-close" variant="text" @click="dlg = false" />
+          <v-spacer /><v-btn icon="mdi-close" variant="text" :loading="salvandoDet" @click="fechar" />
         </v-card-title>
         <v-divider />
         <v-card-text>
@@ -139,7 +139,6 @@
                   label="Resultado" density="compact" hide-details variant="outlined" style="max-width:130px" />
               </div>
               <v-text-field v-model="exame.local" label="Clínica / endereço" density="compact" hide-details variant="outlined" class="mt-2" />
-              <v-btn size="small" variant="tonal" class="mt-2" @click="salvarExame">Salvar exame</v-btn>
 
               <div class="sec">Contrato e termos</div>
               <div v-if="det.processo.termosAceitosEm" class="text-caption">
@@ -149,14 +148,13 @@
                 <v-btn size="small" variant="tonal" class="mt-1 ml-1" prepend-icon="mdi-bus" @click="abrirDoc('vt')">Declaração de vale-transporte</v-btn>
               </div>
               <v-btn v-if="det.processo.dadosEnviadosEm" size="small" variant="text" class="mt-1" prepend-icon="mdi-card-account-details-outline" @click="abrirDoc('ficha')">Ficha de admissão (vai p/ o contador)</v-btn>
-              <template v-else>
+              <template v-if="aberto && !det.processo.termosAceitosEm">
                 <v-text-field v-model="docForm.representante" label="Quem assina pela empresa*" placeholder="Nome, cargo (ex.: sócio-administrador)"
                   density="compact" hide-details variant="outlined" class="mb-1" />
                 <div class="text-caption mt-1">Políticas já entregues a ela (Anexo III — só entra o que for marcado):</div>
                 <v-checkbox v-for="x in det.politicas" :key="x" v-model="docForm.politicas" :value="x" :label="x" density="compact" hide-details class="pol" />
                 <v-switch v-model="docForm.bancoHoras" color="green" density="compact" hide-details label="Incluir acordo de banco de horas (Anexo I)" />
                 <div v-if="docForm.bancoHoras" class="text-caption text-orange">Só use depois de o contador confirmar que a convenção coletiva permite.</div>
-                <v-btn size="small" variant="tonal" class="mt-1" @click="salvarDoc">Salvar documentação</v-btn>
               </template>
               <div class="d-flex flex-wrap ga-1 mt-2">
                 <v-btn v-for="x in det.documentosContrato" :key="x.chave" size="x-small" variant="outlined"
@@ -172,6 +170,7 @@
           <v-btn v-if="['ExameAdmissional','Aprovacao'].includes(det.processo.etapa) || (det.processo.etapa === 'DadosColaborador' && det.processo.dadosEnviadosEm)"
             variant="text" color="orange" @click="devolver">Devolver para corrigir</v-btn>
           <v-spacer />
+          <v-btn color="green" variant="outlined" prepend-icon="mdi-content-save" :disabled="!pendente" :loading="salvandoDet" @click="salvarTudo">Salvar</v-btn>
           <v-btn v-if="det.processo.etapa === 'DadosColaborador'" color="green" variant="flat" :disabled="!det.processo.dadosEnviadosEm" @click="mover('ExameAdmissional')">Dados conferidos → Exame</v-btn>
           <v-btn v-if="det.processo.etapa === 'ExameAdmissional'" color="green" variant="flat" :disabled="det.processo.exameApto !== true" @click="mover('Termos')">Apto → Termos</v-btn>
           <v-btn v-if="det.processo.etapa === 'Aprovacao'" color="green" variant="flat" @click="mover('Concluido')">Aprovar e concluir</v-btn>
@@ -238,10 +237,35 @@ const fone = (c: string) => { const d = (c ?? '').replace(/\D/g, '').replace(/^5
 const cpf = (c: string) => c?.length === 11 ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : c
 
 function ultimoRepresentante() { try { return localStorage.getItem('admRepresentante') ?? '' } catch { return '' } }
-async function salvarDoc() {
+// Alterações ainda não salvas (contrato/exame): o rodapé tem "Salvar" e fechar no X também salva.
+const salvandoDet = ref(false); const baseDoc = ref(''); const baseExame = ref('')
+const docMudou = computed(() => JSON.stringify(docForm.value) !== baseDoc.value)
+const exameMudou = computed(() => JSON.stringify(exame.value) !== baseExame.value)
+const pendente = computed(() => !!aberto.value && (exameMudou.value || (docMudou.value && !det.value.processo.termosAceitosEm)))
+async function gravarDoc() {
   await api.put(`/admissao/${det.value.processo.id}/documentacao`, docForm.value)
+  baseDoc.value = JSON.stringify(docForm.value)
   try { localStorage.setItem('admRepresentante', docForm.value.representante ?? '') } catch { /* */ }
-  notif.ok('Documentação salva.'); await recarregar()
+}
+async function gravarPendente() {
+  if (docMudou.value && !det.value.processo.termosAceitosEm) await gravarDoc()
+  if (exameMudou.value) {
+    await api.put(`/admissao/${det.value.processo.id}/exame`, { data: exame.value.data || null, local: exame.value.local || null, apto: exame.value.apto })
+    baseExame.value = JSON.stringify(exame.value)
+  }
+}
+async function salvarTudo() {
+  salvandoDet.value = true
+  try { await gravarPendente(); notif.ok('Alterações salvas.'); await recarregar() }
+  catch { /* avisado */ } finally { salvandoDet.value = false }
+}
+async function fechar() {
+  if (pendente.value) {
+    salvandoDet.value = true
+    try { await gravarPendente(); notif.ok('Alterações salvas.') } catch { return } finally { salvandoDet.value = false }
+    carregar()
+  }
+  dlg.value = false
 }
 async function abrirDoc(chave: string) {
   const w = window.open('', '_blank')
@@ -253,11 +277,15 @@ async function abrirDoc(chave: string) {
 async function carregar() { lista.value = (await api.get('/admissao', { params: { empresaId: auth.empresaId } })).data }
 
 async function abrir(id: string) {
+  const mesmo = dlg.value && det.value?.processo.id === id
+  const manterDoc = mesmo && docMudou.value, manterExame = mesmo && exameMudou.value
   det.value = (await api.get(`/admissao/${id}`)).data
   const p = det.value.processo
-  docForm.value = { representante: p.representante ?? ultimoRepresentante(),
+  if (!manterDoc) docForm.value = { representante: p.representante ?? ultimoRepresentante(),
     politicas: (p.politicasEntregues ?? '').split('|').filter(Boolean), bancoHoras: p.bancoHoras }
-  exame.value = { data: p.exameData ? p.exameData.slice(0, 16) : '', local: p.exameLocal ?? '', apto: p.exameApto }
+  if (!manterDoc) baseDoc.value = JSON.stringify(docForm.value)
+  if (!manterExame) exame.value = { data: p.exameData ? p.exameData.slice(0, 16) : '', local: p.exameLocal ?? '', apto: p.exameApto }
+  if (!manterExame) baseExame.value = JSON.stringify(exame.value)
   dlg.value = true
 }
 const recarregar = async () => { await carregar(); if (det.value) await abrir(det.value.processo.id) }
@@ -298,7 +326,13 @@ async function enviarZap() {
   catch { /* mensagem já mostrada; dá para copiar */ } finally { enviandoZap.value = false }
 }
 
-async function mover(etapa: string) { await api.post(`/admissao/${det.value.processo.id}/avancar`, { etapa }); notif.ok('Processo atualizado.'); await recarregar() }
+async function mover(etapa: string) {
+  const p = det.value.processo
+  await gravarPendente()
+  // nome sugerido (do último contrato) ainda não gravado neste processo
+  if (!p.termosAceitosEm && !p.representante && docForm.value.representante) await gravarDoc()
+  await api.post(`/admissao/${det.value.processo.id}/avancar`, { etapa }); notif.ok('Processo atualizado.'); await recarregar()
+}
 async function devolver() {
   const motivo = prompt('O que a candidata precisa corrigir?'); if (!motivo) return
   await api.post(`/admissao/${det.value.processo.id}/devolver`, { etapa: det.value.processo.etapa === 'Aprovacao' ? 'Termos' : 'DadosColaborador', motivo })
@@ -308,11 +342,6 @@ async function cancelar() {
   const motivo = prompt('Motivo do cancelamento (opcional):'); if (motivo === null) return
   await api.post(`/admissao/${det.value.processo.id}/cancelar`, { etapa: 'Cancelado', motivo: motivo || null }); dlg.value = false; await carregar()
 }
-async function salvarExame() {
-  await api.put(`/admissao/${det.value.processo.id}/exame`, { data: exame.value.data || null, local: exame.value.local || null, apto: exame.value.apto })
-  notif.ok('Exame salvo.'); await recarregar()
-}
-
 async function anexar(ev: Event) {
   const el = ev.target as HTMLInputElement; const arq = el.files?.[0]; el.value = ''
   if (!arq || !tipoUp.value) return

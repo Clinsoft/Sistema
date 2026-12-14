@@ -65,8 +65,6 @@
               to="/cadastros/clientes" value="/cadastros/clientes" color="primary" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-history" title="Auditoria (atividade)"
               to="/auditoria" value="/auditoria" color="primary" rounded="lg" class="pl-4" />
-            <v-list-item v-if="!ehAtendente" prepend-icon="mdi-account-tie-outline" title="Colaboradores"
-              to="/cadastros/colaboradores" value="/cadastros/colaboradores" color="primary" rounded="lg" class="pl-4" />
             <v-list-item v-if="!ehAtendente" prepend-icon="mdi-truck-delivery-outline" title="Fornecedores"
               to="/cadastros/fornecedores" value="/cadastros/fornecedores" color="primary" rounded="lg" class="pl-4" />
             <v-list-item v-if="!ehAtendente" prepend-icon="mdi-warehouse" title="Locais de Estoque"
@@ -127,21 +125,23 @@
               to="/relatorios/historico-faturamento" value="/relatorios/historico-faturamento" color="primary" rounded="lg" class="pl-4" />
           </v-list-group>
 
-          <!-- Desempenho -->
-          <v-list-group v-if="!ehContador" value="desempenho">
+          <!-- RH -->
+          <v-list-group v-if="!ehContador" value="rh">
             <template #activator="{ props }">
-              <v-list-item v-bind="props" prepend-icon="mdi-trophy-outline" title="Desempenho" color="amber-darken-2" rounded="lg" />
+              <v-list-item v-bind="props" prepend-icon="mdi-account-heart-outline" title="RH" color="amber-darken-2" rounded="lg" />
             </template>
+            <v-list-item v-if="!ehAtendente" prepend-icon="mdi-account-tie-outline" title="Colaboradores"
+              to="/cadastros/colaboradores" value="/cadastros/colaboradores" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-account-plus-outline" title="Admissão"
+              to="/equipe/admissao" value="/equipe/admissao" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item prepend-icon="mdi-calendar-account-outline" title="Escala de Trabalho"
+              to="/equipe/escala" value="/equipe/escala" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-trophy-outline" title="Premiação por Desempenho"
               :append-icon="temRecurso('Premiacao') ? undefined : 'mdi-lock'"
               to="/desempenho/premiacao" value="/desempenho/premiacao" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-file-sign" title="Aceites da Premiação"
               :append-icon="temRecurso('Premiacao') ? undefined : 'mdi-lock'"
               to="/desempenho/aceites" value="/desempenho/aceites" color="amber-darken-2" rounded="lg" class="pl-4" />
-            <v-list-item v-if="ehGestor" prepend-icon="mdi-account-plus-outline" title="Admissão"
-              to="/equipe/admissao" value="/equipe/admissao" color="amber-darken-2" rounded="lg" class="pl-4" />
-            <v-list-item prepend-icon="mdi-calendar-account-outline" title="Escala de Trabalho"
-              to="/equipe/escala" value="/equipe/escala" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item prepend-icon="mdi-medal-outline" title="Meu Desempenho"
               to="/desempenho/meu" value="/desempenho/meu" color="amber-darken-2" rounded="lg" class="pl-4" />
           </v-list-group>

@@ -16,7 +16,7 @@ public class RhController(SistemaDbContext db) : ControllerBase
     private static DateTime Hoje => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,
         TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).Date;
 
-    private static bool EhSocio(string? cargo)
+    public static bool EhSocio(string? cargo)
     {
         var c = (cargo ?? "").ToLowerInvariant();
         return c.Contains("sócio") || c.Contains("socio") || c.Contains("proprietár") || c.Contains("proprietar")

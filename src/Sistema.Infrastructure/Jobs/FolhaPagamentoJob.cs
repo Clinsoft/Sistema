@@ -192,7 +192,7 @@ public class FolhaPagamentoJob(SistemaDbContext db, ILogger<FolhaPagamentoJob> l
     }
 
     /// <summary>INSS retido do empregado pela tabela progressiva 2026 (desconto por faixa).</summary>
-    private static decimal InssEmpregado(decimal salario)
+    public static decimal InssEmpregado(decimal salario)
     {
         var baseCalc = Math.Min(salario, TetoInss);
         decimal anterior = 0m, total = 0m;

@@ -109,6 +109,8 @@
         <template #item.actions="{ item }">
           <v-btn icon="mdi-pencil-outline" size="x-small" variant="text"
             color="primary" title="Editar" @click="abrirEdicao(item)" />
+          <v-btn v-if="item.ativo && item.salario" icon="mdi-calculator-variant-outline" size="x-small" variant="text"
+            color="amber-darken-3" title="Prever rescisão" @click="rescisaoRef?.abrir({ id: item.id, nome: item.nome })" />
           <v-btn v-if="item.temAcesso" icon="mdi-lock-reset" size="x-small" variant="text"
             color="warning" title="Alterar senha" @click="abrirSenha(item)" />
           <v-btn v-if="item.ativo" icon="mdi-account-off-outline" size="x-small"
@@ -118,6 +120,7 @@
         </template>
       </v-data-table>
     </v-card>
+    <RescisaoDialog ref="rescisaoRef" />
 
     <!-- ══ Dialog: Novo / Editar ══════════════════════════════════════ -->
     <v-dialog v-model="dialogForm" max-width="720" persistent>
@@ -326,12 +329,14 @@
 
 <script setup lang="ts">
 import GuiaPassos from '@/components/GuiaPassos.vue'
+import RescisaoDialog from '@/modules/equipe/RescisaoDialog.vue'
 import { ref, computed, onMounted } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
 
 const auth = useAuthStore()
+const rescisaoRef = ref<InstanceType<typeof RescisaoDialog> | null>(null)
 const notif = useNotifStore()
 
 interface Colaborador {

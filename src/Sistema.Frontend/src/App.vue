@@ -138,6 +138,10 @@
               to="/equipe/escala" value="/equipe/escala" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-medical-bag" title="Faltas e Atestados"
               to="/equipe/faltas" value="/equipe/faltas" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-account-cash-outline" title="Prever folha"
+              color="amber-darken-2" rounded="lg" class="pl-4" :disabled="gerandoFolha" @click="preverFolha">
+              <template #append><v-progress-circular v-if="gerandoFolha" indeterminate size="16" width="2" /></template>
+            </v-list-item>
             <v-list-item v-if="ehGestor" prepend-icon="mdi-trophy-outline" title="Premiação por Desempenho"
               :append-icon="temRecurso('Premiacao') ? undefined : 'mdi-lock'"
               to="/desempenho/premiacao" value="/desempenho/premiacao" color="amber-darken-2" rounded="lg" class="pl-4" />
@@ -445,6 +449,19 @@ const auth = useAuthStore()
 const notif = useNotifStore()
 const route = useRoute()
 const router = useRouter()
+const gerandoFolha = ref(false)
+async function preverFolha() {
+  if (!confirm('Gerar a previsão da folha do mês em Contas a Pagar (salários, FGTS, INSS)? Se já foi gerada, nada é duplicado.')) return
+  gerandoFolha.value = true
+  try {
+    const r = await api.post('/folha/gerar-previsao')
+    const qtd = r.data?.contasGeradas ?? 0
+    if (qtd > 0) notif.ok(`Previsão de folha gerada: ${qtd} conta(s) para ${r.data.competencia}.`)
+    else notif.aviso('A folha desta competência já havia sido gerada (nada duplicado).')
+    router.push('/financeiro/contas-pagar')
+  } catch { notif.erro('Erro ao gerar previsão de folha.') }
+  finally { gerandoFolha.value = false }
+}
 const { mobile } = useDisplay()
 const ui = useUiStore()
 const { drawer } = storeToRefs(ui)

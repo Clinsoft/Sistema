@@ -68,86 +68,103 @@ public class FolhaPagamentoJob(SistemaDbContext db, ILogger<FolhaPagamentoJob> l
                 .ToListAsync();
 
             var novos = new List<LancamentoFinanceiro>();
-            decimal baseFgts = 0m, inssRetido = 0m, inssIndividual = 0m;
+            var nomesLoja = await db.LocaisEstoque.AsNoTracking()
+                .Where(l => l.EmpresaId == empresaId).ToDictionaryAsync(l => l.Id, l => l.Nome);
+            // Encargos e provisões SEPARADOS POR LOJA (calculados pelos salários de quem é da loja).
+            // Competência já gerada no formato antigo (1 conta só) não ganha as contas por loja — evita duplicar.
+            bool jaTem(string prefixo) => existentes.Any(d => d.StartsWith(prefixo));
+            decimal baseTotal = 0m, inssRetTotal = 0m, inssIndTotal = 0m;
 
-            foreach (var c in colaboradores)
+            foreach (var grupo in colaboradores.GroupBy(c => c.LocalEstoqueId))
             {
-                var ehSocio = EhSocio(c.Cargo);
-                var tipoPag = ehSocio ? "Pró-labore" : "Salário";
+                var lojaId = grupo.Key;
+                var sufixo = lojaId is Guid lid && nomesLoja.TryGetValue(lid, out var nl) ? $" — {nl}" : " — sem loja";
+                decimal baseFgts = 0m, inssRetido = 0m, inssIndividual = 0m;
 
-                // Conta de salário / pró-labore (categoria Pessoas, 5º dia útil).
-                var lancPessoal = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
-                    $"{tipoPag} {competencia:MM/yyyy} — {c.Nome}", c.Salario, vencSalario,
-                    documentoOrigem: docOrigem, colaboradorId: c.Id,
-                    localEstoqueId: c.LocalEstoqueId);   // loja do colaborador (rateio por loja)
-                lancPessoal.DefinirClassificacao("Pessoas", c.Nome, null);
-                novos.Add(lancPessoal);
-
-                if (ehSocio)
-                    inssIndividual += Math.Round(Math.Min(c.Salario, TetoInss) * AliqInssIndividual,
-                        2, MidpointRounding.AwayFromZero);
-                else
+                foreach (var c in grupo)
                 {
-                    baseFgts += c.Salario;
-                    inssRetido += InssEmpregado(c.Salario);
+                    var ehSocio = EhSocio(c.Cargo);
+                    var tipoPag = ehSocio ? "Pró-labore" : "Salário";
+
+                    // Conta de salário / pró-labore (categoria Pessoas, 5º dia útil).
+                    var lancPessoal = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
+                        $"{tipoPag} {competencia:MM/yyyy} — {c.Nome}", c.Salario, vencSalario,
+                        documentoOrigem: docOrigem, colaboradorId: c.Id,
+                        localEstoqueId: c.LocalEstoqueId);   // loja do colaborador (rateio por loja)
+                    lancPessoal.DefinirClassificacao("Pessoas", c.Nome, null);
+                    novos.Add(lancPessoal);
+
+                    if (ehSocio)
+                        inssIndividual += Math.Round(Math.Min(c.Salario, TetoInss) * AliqInssIndividual,
+                            2, MidpointRounding.AwayFromZero);
+                    else
+                    {
+                        baseFgts += c.Salario;
+                        inssRetido += InssEmpregado(c.Salario);
+                    }
+                }
+                baseTotal += baseFgts; inssRetTotal += inssRetido; inssIndTotal += inssIndividual;
+
+                // FGTS 8% sobre a folha CLT da loja (categoria Impostos, dia 20).
+                var pFgts = $"FGTS s/ folha {competencia:MM/yyyy}";
+                if (baseFgts > 0 && !jaTem(pFgts))
+                {
+                    var fgts = Math.Round(baseFgts * AliqFgts, 2, MidpointRounding.AwayFromZero);
+                    var l = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
+                        pFgts + sufixo, fgts, vencImpostos, documentoOrigem: docOrigem, localEstoqueId: lojaId);
+                    l.DefinirClassificacao("Impostos", "FGTS Digital", $"8% sobre folha CLT da loja de R$ {baseFgts:N2} (previsão)");
+                    novos.Add(l);
+                }
+
+                // INSS: retido dos empregados (tabela 2026) + 11% contribuinte individual (DARF 1099).
+                var pInss = $"INSS folha {competencia:MM/yyyy}";
+                var inssTotal = inssRetido + inssIndividual;
+                if (inssTotal > 0 && !jaTem(pInss))
+                {
+                    var l = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
+                        $"{pInss} (retido + pró-labore 1099){sufixo}", inssTotal, vencImpostos,
+                        documentoOrigem: docOrigem, localEstoqueId: lojaId);
+                    l.DefinirClassificacao("Impostos", "INSS/DARF",
+                        $"Retido empregados R$ {inssRetido:N2} + 11% contrib. individual cód. 1099 R$ {inssIndividual:N2}");
+                    novos.Add(l);
+                }
+
+                // Provisões mensais (1/12) de 13º e férias — só CLT; vencem no último dia da competência.
+                if (baseFgts > 0)
+                {
+                    var ultimoDia = new DateTime(competencia.Year, competencia.Month,
+                        DateTime.DaysInMonth(competencia.Year, competencia.Month));
+                    var prov13 = Math.Round(baseFgts / 12m, 2, MidpointRounding.AwayFromZero);
+                    var provFerias = Math.Round(baseFgts * 4m / 3m / 12m, 2, MidpointRounding.AwayFromZero);
+
+                    var p13 = $"Provisão 13º salário {competencia:MM/yyyy}";
+                    if (!jaTem(p13))
+                    {
+                        var l = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
+                            p13 + sufixo, prov13, ultimoDia, documentoOrigem: docOrigem, localEstoqueId: lojaId);
+                        l.DefinirClassificacao("Pessoas", "Provisão", $"1/12 da folha CLT da loja de R$ {baseFgts:N2} (reserva de 13º)");
+                        novos.Add(l);
+                    }
+                    var pFer = $"Provisão férias + 1/3 {competencia:MM/yyyy}";
+                    if (!jaTem(pFer))
+                    {
+                        var l = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
+                            pFer + sufixo, provFerias, ultimoDia, documentoOrigem: docOrigem, localEstoqueId: lojaId);
+                        l.DefinirClassificacao("Pessoas", "Provisão", $"(salário + 1/3)/12 da folha CLT da loja de R$ {baseFgts:N2} (reserva de férias)");
+                        novos.Add(l);
+                    }
+                    var pFgtsProv = $"FGTS s/ provisão 13º+férias {competencia:MM/yyyy}";
+                    if (!jaTem(pFgtsProv))
+                    {
+                        var fgtsProv = Math.Round((prov13 + provFerias) * AliqFgts, 2, MidpointRounding.AwayFromZero);
+                        var l = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
+                            pFgtsProv + sufixo, fgtsProv, vencImpostos, documentoOrigem: docOrigem, localEstoqueId: lojaId);
+                        l.DefinirClassificacao("Impostos", "FGTS Digital", $"8% sobre provisões de 13º (R$ {prov13:N2}) + férias (R$ {provFerias:N2})");
+                        novos.Add(l);
+                    }
                 }
             }
-
-            // FGTS 8% sobre a folha CLT (categoria Impostos, dia 20).
-            if (baseFgts > 0)
-            {
-                var fgts = Math.Round(baseFgts * AliqFgts, 2, MidpointRounding.AwayFromZero);
-                var lancFgts = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
-                    $"FGTS s/ folha {competencia:MM/yyyy}", fgts, vencImpostos, documentoOrigem: docOrigem);
-                lancFgts.DefinirClassificacao("Impostos", "FGTS Digital",
-                    $"8% sobre folha CLT de R$ {baseFgts:N2} (previsão)");
-                novos.Add(lancFgts);
-            }
-
-            // INSS: retido dos empregados (tabela 2026) + 11% contribuinte individual (DARF 1099).
-            var inssTotal = inssRetido + inssIndividual;
-            if (inssTotal > 0)
-            {
-                var lancInss = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
-                    $"INSS folha {competencia:MM/yyyy} (retido + pró-labore 1099)", inssTotal, vencImpostos,
-                    documentoOrigem: docOrigem);
-                lancInss.DefinirClassificacao("Impostos", "INSS/DARF",
-                    $"Retido empregados R$ {inssRetido:N2} + 11% contrib. individual cód. 1099 R$ {inssIndividual:N2}");
-                novos.Add(lancInss);
-            }
-
-            // Provisões mensais (1/12) de 13º e férias sobre a folha CLT — só CLT tem
-            // direito (sócio/pró-labore não). São reservas do mês, não pagamento real:
-            // vencem no último dia da competência.
-            if (baseFgts > 0)
-            {
-                var ultimoDia = new DateTime(competencia.Year, competencia.Month,
-                    DateTime.DaysInMonth(competencia.Year, competencia.Month));
-
-                var prov13 = Math.Round(baseFgts / 12m, 2, MidpointRounding.AwayFromZero);
-                var provFerias = Math.Round(baseFgts * 4m / 3m / 12m, 2, MidpointRounding.AwayFromZero);
-
-                var lanc13 = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
-                    $"Provisão 13º salário {competencia:MM/yyyy}", prov13, ultimoDia, documentoOrigem: docOrigem);
-                lanc13.DefinirClassificacao("Pessoas", "Provisão",
-                    $"1/12 da folha CLT de R$ {baseFgts:N2} (reserva de 13º)");
-                novos.Add(lanc13);
-
-                var lancFerias = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
-                    $"Provisão férias + 1/3 {competencia:MM/yyyy}", provFerias, ultimoDia, documentoOrigem: docOrigem);
-                lancFerias.DefinirClassificacao("Pessoas", "Provisão",
-                    $"(salário + 1/3)/12 da folha CLT de R$ {baseFgts:N2} (reserva de férias)");
-                novos.Add(lancFerias);
-
-                // FGTS 8% sobre as provisões de 13º e férias (categoria Impostos, dia 20).
-                var fgtsProv = Math.Round((prov13 + provFerias) * AliqFgts, 2, MidpointRounding.AwayFromZero);
-                var lancFgtsProv = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar,
-                    $"FGTS s/ provisão 13º+férias {competencia:MM/yyyy}", fgtsProv, vencImpostos,
-                    documentoOrigem: docOrigem);
-                lancFgtsProv.DefinirClassificacao("Impostos", "FGTS Digital",
-                    $"8% sobre provisões de 13º (R$ {prov13:N2}) + férias (R$ {provFerias:N2})");
-                novos.Add(lancFgtsProv);
-            }
+            var (baseFgtsLog, inssRetidoLog, inssIndividualLog) = (baseTotal, inssRetTotal, inssIndTotal);
 
             // Filtra o que já existe (idempotência por descrição) e insere só o novo.
             var aInserir = novos.Where(n => !existentes.Contains(n.Descricao)).ToList();
@@ -159,7 +176,7 @@ public class FolhaPagamentoJob(SistemaDbContext db, ILogger<FolhaPagamentoJob> l
 
             logger.LogInformation("[FOLHA] Empresa {Id}: {Qtd} conta(s) inserida(s) p/ competência {Comp}. " +
                 "FGTS base R${Fgts:F2}, INSS retido R${Ret:F2}, INSS 1099 R${Ind:F2}.",
-                empresaId, aInserir.Count, competencia.ToString("yyyy-MM"), baseFgts, inssRetido, inssIndividual);
+                empresaId, aInserir.Count, competencia.ToString("yyyy-MM"), baseFgtsLog, inssRetidoLog, inssIndividualLog);
         }
 
         return totalContas;

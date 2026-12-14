@@ -14,6 +14,9 @@ public class EscalaDiaConfiguration : IEntityTypeConfiguration<EscalaDia>
         b.Property(x => x.Tipo).HasMaxLength(20).IsRequired();
         b.Property(x => x.Horario).HasMaxLength(80);
         b.Property(x => x.Observacao).HasMaxLength(120);
+        b.Property(x => x.AtestadoArquivo).HasMaxLength(100);
+        b.Property(x => x.AtestadoNome).HasMaxLength(200);
+        b.Property(x => x.AtestadoContentType).HasMaxLength(100);
         b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Data }).IsUnique();
         b.HasIndex(x => new { x.EmpresaId, x.LocalEstoqueId, x.Data });
         b.Ignore(x => x.DomainEvents);

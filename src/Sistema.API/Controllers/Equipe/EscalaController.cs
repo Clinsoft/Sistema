@@ -11,9 +11,9 @@ namespace Sistema.API.Controllers.Equipe;
 [ApiController]
 [Route("api/escala")]
 [Authorize]
-public class EscalaController(SistemaDbContext db) : ControllerBase
+public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : ControllerBase
 {
-    private static readonly HashSet<string> Tipos = ["Trabalho", "Folga", "Feriado"];
+    private static readonly HashSet<string> Tipos = ["Trabalho", "Folga", "Feriado", "Falta", "Atestado"];
 
     private Guid UsuarioId =>
         Guid.TryParse(User.FindFirst("sub")?.Value
@@ -27,7 +27,7 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
         var ini = inicio.Date; var f = fim.Date;
         var dias = await db.EscalasDia.AsNoTracking()
             .Where(x => x.EmpresaId == empresaId && x.LocalEstoqueId == localEstoqueId && x.Data >= ini && x.Data <= f)
-            .Select(x => new { x.UsuarioId, data = x.Data, x.Tipo, x.Horario, x.Observacao })
+            .Select(x => new { x.UsuarioId, data = x.Data, x.Tipo, x.Horario, x.Observacao, atestadoNome = x.AtestadoNome })
             .ToListAsync(ct);
         var idsComDia = dias.Select(d => d.UsuarioId).Distinct().ToList();
         var colaboradores = await db.Usuarios.AsNoTracking()
@@ -41,7 +41,7 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
         {
             colaboradores,
             tarefas = tarefas.Select(t => new { inicioSemana = t.Inicio.ToString("yyyy-MM-dd"), tarefa = "Abastecimento", t.UsuarioId, t.Auto }),
-            dias = dias.Select(d => new { d.UsuarioId, data = d.data.ToString("yyyy-MM-dd"), d.Tipo, d.Horario, d.Observacao })
+            dias = dias.Select(d => new { d.UsuarioId, data = d.data.ToString("yyyy-MM-dd"), d.Tipo, d.Horario, d.Observacao, d.atestadoNome })
         });
     }
 
@@ -281,7 +281,7 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
             var obs = string.IsNullOrWhiteSpace(d.Observacao) ? null : d.Observacao.Trim();
             if (string.IsNullOrWhiteSpace(d.Tipo))
             {
-                if (e is not null) { db.EscalasDia.Remove(e); salvos++; }
+                if (e is not null) { if (e.AtestadoArquivo is not null) ApagarArquivo(e.AtestadoArquivo); db.EscalasDia.Remove(e); salvos++; }
                 continue;
             }
             if (e is null)
@@ -295,6 +295,75 @@ public class EscalaController(SistemaDbContext db) : ControllerBase
         }
         await db.SaveChangesAsync(ct);
         return Ok(new { salvos });
+    }
+
+    // ── Atestado (falta médica) ────────────────────────────────────────────
+    private static readonly Dictionary<string, string> MimesAtestado = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".webp"] = "image/webp",
+        [".heic"] = "image/heic", [".pdf"] = "application/pdf",
+    };
+
+    private string PastaAtestados()
+    {
+        var p = Path.Combine(env.ContentRootPath, "App_Data", "atestados");
+        Directory.CreateDirectory(p);
+        return p;
+    }
+
+    private void ApagarArquivo(string arquivo)
+    {
+        try { var c = Path.Combine(PastaAtestados(), arquivo); if (System.IO.File.Exists(c)) System.IO.File.Delete(c); } catch { /* ignora */ }
+    }
+
+    /// <summary>Anexa (ou troca) o atestado de um dia marcado como Atestado.</summary>
+    [HttpPost("atestado")]
+    [Authorize(Roles = "Administrador,Gerente")]
+    [RequestSizeLimit(15_000_000)]
+    public async Task<IActionResult> AnexarAtestado([FromForm] Guid empresaId, [FromForm] Guid usuarioId,
+        [FromForm] DateTime data, IFormFile? arquivo, CancellationToken ct)
+    {
+        if (arquivo is null || arquivo.Length == 0) return BadRequest(new { mensagem = "Selecione o arquivo do atestado." });
+        if (arquivo.Length > 12_000_000) return BadRequest(new { mensagem = "Arquivo muito grande (máx. 12 MB)." });
+        var ext = Path.GetExtension(arquivo.FileName).ToLowerInvariant();
+        if (!MimesAtestado.TryGetValue(ext, out var mime)) return BadRequest(new { mensagem = "Envie foto (JPG/PNG/HEIC) ou PDF." });
+        var e = await db.EscalasDia.FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == usuarioId && x.Data == data.Date, ct);
+        if (e is null || e.Tipo != "Atestado") return BadRequest(new { mensagem = "Marque o dia como Atestado antes de anexar." });
+        var nome = $"{e.Id:N}_{Guid.NewGuid():N}{ext}";
+        await using (var fs = System.IO.File.Create(Path.Combine(PastaAtestados(), nome)))
+            await arquivo.CopyToAsync(fs, ct);
+        if (e.AtestadoArquivo is not null) ApagarArquivo(e.AtestadoArquivo);
+        var orig = Path.GetFileName(arquivo.FileName);
+        if (orig.Length > 190) orig = orig[^190..];
+        e.AnexarAtestado(nome, orig, mime);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { atestadoNome = orig });
+    }
+
+    /// <summary>Baixa o atestado (gestor ou a própria colaboradora).</summary>
+    [HttpGet("atestado")]
+    public async Task<IActionResult> BaixarAtestado([FromQuery] Guid empresaId, [FromQuery] Guid usuarioId,
+        [FromQuery] DateTime data, CancellationToken ct)
+    {
+        if (usuarioId != UsuarioId && !(User.IsInRole("Administrador") || User.IsInRole("Gerente"))) return Forbid();
+        var e = await db.EscalasDia.AsNoTracking().FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == usuarioId && x.Data == data.Date, ct);
+        if (e?.AtestadoArquivo is null) return NotFound();
+        var c = Path.Combine(PastaAtestados(), e.AtestadoArquivo);
+        if (!System.IO.File.Exists(c)) return NotFound();
+        return PhysicalFile(c, e.AtestadoContentType ?? "application/octet-stream", e.AtestadoNome, enableRangeProcessing: false);
+    }
+
+    [HttpDelete("atestado")]
+    [Authorize(Roles = "Administrador,Gerente")]
+    public async Task<IActionResult> RemoverAtestado([FromQuery] Guid empresaId, [FromQuery] Guid usuarioId,
+        [FromQuery] DateTime data, CancellationToken ct)
+    {
+        var e = await db.EscalasDia.FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == usuarioId && x.Data == data.Date, ct);
+        if (e?.AtestadoArquivo is null) return NoContent();
+        ApagarArquivo(e.AtestadoArquivo);
+        e.RemoverAtestado();
+        await db.SaveChangesAsync(ct);
+        return NoContent();
     }
 }
 

@@ -246,3 +246,59 @@ public class ClimaParticipacaoConfiguration : IEntityTypeConfiguration<ClimaPart
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class TerminalPontoConfiguration : IEntityTypeConfiguration<TerminalPonto>
+{
+    public void Configure(EntityTypeBuilder<TerminalPonto> b)
+    {
+        b.ToTable("TerminaisPonto"); b.HasKey(x => x.Id);
+        b.Property(x => x.Nome).HasMaxLength(80); b.Property(x => x.TokenHash).HasMaxLength(100); b.Property(x => x.AutorizadoPor).HasMaxLength(120);
+        b.HasIndex(x => x.TokenHash); b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class MarcacaoPontoConfiguration : IEntityTypeConfiguration<MarcacaoPonto>
+{
+    public void Configure(EntityTypeBuilder<MarcacaoPonto> b)
+    {
+        b.ToTable("MarcacoesPonto"); b.HasKey(x => x.Id);
+        b.Property(x => x.Data).HasColumnType("date");
+        b.Property(x => x.Foto).HasMaxLength(120); b.Property(x => x.FotoHash).HasMaxLength(100);
+        b.Property(x => x.Hash).HasMaxLength(100); b.Property(x => x.Codigo).HasMaxLength(20); b.Property(x => x.Ip).HasMaxLength(60);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Data }); b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class AjustePontoConfiguration : IEntityTypeConfiguration<AjustePonto>
+{
+    public void Configure(EntityTypeBuilder<AjustePonto> b)
+    {
+        b.ToTable("AjustesPonto"); b.HasKey(x => x.Id);
+        b.Property(x => x.Data).HasColumnType("date");
+        b.Property(x => x.Tipo).HasMaxLength(20); b.Property(x => x.Justificativa).HasMaxLength(300);
+        b.Property(x => x.SolicitadoPor).HasMaxLength(20); b.Property(x => x.SolicitanteNome).HasMaxLength(120);
+        b.Property(x => x.Status).HasMaxLength(20); b.Property(x => x.RespondidoPor).HasMaxLength(120); b.Property(x => x.Ip).HasMaxLength(60);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Data }); b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class EspelhoPontoAceiteConfiguration : IEntityTypeConfiguration<EspelhoPontoAceite>
+{
+    public void Configure(EntityTypeBuilder<EspelhoPontoAceite> b)
+    {
+        b.ToTable("EspelhosPontoAceite"); b.HasKey(x => x.Id);
+        b.Property(x => x.Comentario).HasMaxLength(1000); b.Property(x => x.ConteudoHash).HasMaxLength(100);
+        b.Property(x => x.Ip).HasMaxLength(60); b.Property(x => x.UserAgent).HasMaxLength(300);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Ano, x.Mes }); b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class PinPontoConfiguration : IEntityTypeConfiguration<PinPonto>
+{
+    public void Configure(EntityTypeBuilder<PinPonto> b)
+    {
+        b.ToTable("PinsPonto"); b.HasKey(x => x.Id);
+        b.Property(x => x.PinHash).HasMaxLength(100);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId }).IsUnique(); b.Ignore(x => x.DomainEvents);
+    }
+}

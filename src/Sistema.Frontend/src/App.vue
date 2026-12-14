@@ -135,6 +135,10 @@
               to="/equipe/admissao" value="/equipe/admissao" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item prepend-icon="mdi-calendar-account-outline" title="Escala de Trabalho"
               to="/equipe/escala" value="/equipe/escala" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-clock-check-outline" title="Ponto"
+              to="/equipe/ponto" value="/equipe/ponto" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item prepend-icon="mdi-monitor-account" title="Terminal de Ponto"
+              to="/ponto" value="/ponto" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-medical-bag" title="Faltas e Atestados"
               to="/equipe/faltas" value="/equipe/faltas" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-folder-account-outline" title="Pasta da Colaboradora"

@@ -37,6 +37,7 @@
         <v-btn v-else-if="p.tipo === 'rescisao'" size="small" variant="tonal" :to="p.titulo.startsWith('Desativada') ? '/cadastros/colaboradores' : '/financeiro/contas-pagar'">
           {{ p.titulo.startsWith('Desativada') ? 'Prever rescisão' : 'Contas a Pagar' }}
         </v-btn>
+        <v-btn v-else-if="['aso','treinamento'].includes(p.tipo)" size="small" variant="tonal" :to="`/equipe/pasta?u=${p.usuarioId}`">Abrir pasta</v-btn>
         <v-btn v-else-if="p.tipo === 'advertencia'" size="small" variant="tonal" to="/equipe/advertencias">Advertências</v-btn>
         <v-btn v-else-if="p.tipo === 'cadastro'" size="small" variant="tonal" to="/cadastros/colaboradores">Abrir cadastro</v-btn>
       </div>
@@ -125,10 +126,11 @@ const cards = [
   { nivel: 'vencida', rotulo: 'Vencidas / atrasadas', cor: 'error' },
   { nivel: 'urgente', rotulo: 'Urgentes', cor: 'orange-darken-2' },
   { nivel: 'atencao', rotulo: 'Para programar', cor: 'blue-grey' },
+  { nivel: 'info', rotulo: 'Aniversários / tempo de casa', cor: 'teal' },
 ]
-const corNivel = (n: string) => n === 'vencida' ? 'error' : n === 'urgente' ? 'orange-darken-2' : 'blue-grey'
-const corBorda = (n: string) => n === 'vencida' ? '#c62828' : n === 'urgente' ? '#ef6c00' : '#78909c'
-const icone = (t: string) => ({ ferias: 'mdi-beach', experiencia: 'mdi-account-clock-outline', rescisao: 'mdi-account-remove-outline', cadastro: 'mdi-card-account-details-outline', advertencia: 'mdi-alert-octagon-outline' } as Record<string, string>)[t] ?? 'mdi-alert'
+const corNivel = (n: string) => n === 'vencida' ? 'error' : n === 'urgente' ? 'orange-darken-2' : n === 'info' ? 'teal' : 'blue-grey'
+const corBorda = (n: string) => n === 'vencida' ? '#c62828' : n === 'urgente' ? '#ef6c00' : n === 'info' ? '#00897b' : '#78909c'
+const icone = (t: string) => ({ ferias: 'mdi-beach', experiencia: 'mdi-account-clock-outline', rescisao: 'mdi-account-remove-outline', cadastro: 'mdi-card-account-details-outline', advertencia: 'mdi-alert-octagon-outline', aso: 'mdi-stethoscope', treinamento: 'mdi-school-outline', aniversario: 'mdi-cake-variant-outline', 'tempo-casa': 'mdi-party-popper' } as Record<string, string>)[t] ?? 'mdi-alert'
 
 async function carregar() {
   carregando.value = true

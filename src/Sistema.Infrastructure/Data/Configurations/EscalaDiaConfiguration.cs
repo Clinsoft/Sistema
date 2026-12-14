@@ -153,3 +153,35 @@ public class AdvertenciaConfiguration : IEntityTypeConfiguration<Advertencia>
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class RegistroRhConfiguration : IEntityTypeConfiguration<RegistroRh>
+{
+    public void Configure(EntityTypeBuilder<RegistroRh> b)
+    {
+        b.ToTable("RegistrosRh");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Tipo).HasMaxLength(20);
+        b.Property(x => x.Subtipo).HasMaxLength(100);
+        b.Property(x => x.Data).HasColumnType("date");
+        b.Property(x => x.Validade).HasColumnType("date");
+        b.Property(x => x.Descricao).HasMaxLength(1000);
+        b.Property(x => x.Arquivo).HasMaxLength(100);
+        b.Property(x => x.ArquivoNome).HasMaxLength(200);
+        b.Property(x => x.ArquivoContentType).HasMaxLength(100);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Tipo });
+        b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class FichaColaboradorConfiguration : IEntityTypeConfiguration<FichaColaborador>
+{
+    public void Configure(EntityTypeBuilder<FichaColaborador> b)
+    {
+        b.ToTable("FichasColaborador");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.DataNascimento).HasColumnType("date");
+        b.Property(x => x.ValeTransporteDia).HasPrecision(10, 2);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId }).IsUnique();
+        b.Ignore(x => x.DomainEvents);
+    }
+}

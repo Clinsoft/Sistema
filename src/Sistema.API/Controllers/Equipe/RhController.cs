@@ -125,6 +125,65 @@ public class RhController(SistemaDbContext db) : ControllerBase
                 prazo.ToString("yyyy-MM-dd"), d, null));
         }
 
+        // ── Exames (ASO) e treinamentos: vencidos/vencendo; admissional ausente para admitidas recentes ──
+        var regs = await db.RegistrosRh.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId && ids.Contains(r.UsuarioId) && (r.Tipo == "ASO" || r.Tipo == "Treinamento"))
+            .Select(r => new { r.UsuarioId, r.Tipo, r.Subtipo, r.Data, r.Validade }).ToListAsync(ct);
+        foreach (var c in clt)
+        {
+            var loja = NomeLoja(c.LocalEstoqueId);
+            var asos = regs.Where(r => r.UsuarioId == c.Id && r.Tipo == "ASO").ToList();
+            if (c.DataAdmissao is DateTime adm2 && adm2.Date >= new DateTime(2026, 12, 1) && !asos.Any(a => a.Subtipo.StartsWith("Admissional")))
+                lista.Add(new("aso", "urgente", c.Id, c.Nome, loja, "Sem ASO admissional registrado",
+                    "O exame admissional precisa ser feito ANTES do início do trabalho (NR-7). Registre na Pasta da colaboradora.",
+                    null, null, null));
+            // o ASO mais recente define o próximo periódico
+            var ult = asos.Where(a => a.Validade != null).OrderByDescending(a => a.Data).FirstOrDefault();
+            if (ult?.Validade is DateTime v)
+            {
+                var d = (v - hoje).Days;
+                if (d <= 30)
+                    lista.Add(new("aso", d < 0 ? "vencida" : "urgente", c.Id, c.Nome, loja,
+                        d < 0 ? $"ASO vencido em {v:dd/MM/yyyy}" : $"ASO periódico vence em {v:dd/MM}",
+                        "Agende o exame periódico na clínica e registre o novo ASO na Pasta da colaboradora.", v.ToString("yyyy-MM-dd"), d, null));
+            }
+            foreach (var t in regs.Where(r => r.UsuarioId == c.Id && r.Tipo == "Treinamento" && r.Validade != null)
+                         .GroupBy(r => r.Subtipo).Select(g => g.OrderByDescending(x => x.Data).First()))
+            {
+                var d = (t.Validade!.Value - hoje).Days;
+                if (d <= 30)
+                    lista.Add(new("treinamento", d < 0 ? "vencida" : "atencao", c.Id, c.Nome, loja,
+                        d < 0 ? $"Treinamento vencido: {t.Subtipo}" : $"Treinamento vence em {t.Validade:dd/MM}: {t.Subtipo}",
+                        "Programe a reciclagem e registre na Pasta da colaboradora.", t.Validade?.ToString("yyyy-MM-dd"), d, null));
+            }
+        }
+
+        // ── Aniversário e tempo de casa (próximos 7 dias) — só informativo ──
+        var nasc = await db.FichasColaborador.AsNoTracking()
+            .Where(f => f.EmpresaId == empresaId && ids.Contains(f.UsuarioId) && f.DataNascimento != null)
+            .ToDictionaryAsync(f => f.UsuarioId, f => f.DataNascimento!.Value, ct);
+        static DateTime? Proximo(DateTime data, DateTime h)
+        {
+            if (data.Month == 2 && data.Day == 29) data = data.AddDays(-1);
+            var x = new DateTime(h.Year, data.Month, data.Day);
+            return x < h ? x.AddYears(1) : x;
+        }
+        foreach (var c in clt)
+        {
+            if (nasc.TryGetValue(c.Id, out var dn) && Proximo(dn, hoje) is DateTime an && (an - hoje).Days <= 7)
+                lista.Add(new("aniversario", "info", c.Id, c.Nome, NomeLoja(c.LocalEstoqueId),
+                    (an - hoje).Days == 0 ? "🎂 Aniversário HOJE" : $"🎂 Aniversário em {an:dd/MM}",
+                    $"Faz {an.Year - dn.Year} anos.", an.ToString("yyyy-MM-dd"), (an - hoje).Days, null));
+            if (c.DataAdmissao is DateTime da && da.Date < hoje.AddMonths(-11) && Proximo(da, hoje) is DateTime tc && (tc - hoje).Days <= 7)
+            {
+                var anos = tc.Year - da.Year;
+                if (anos >= 1)
+                    lista.Add(new("tempo-casa", "info", c.Id, c.Nome, NomeLoja(c.LocalEstoqueId),
+                        (tc - hoje).Days == 0 ? $"🎉 {anos} ano(s) de casa HOJE" : $"🎉 {anos} ano(s) de casa em {tc:dd/MM}",
+                        "Um reconhecimento simples (mensagem, cartão) faz diferença.", tc.ToString("yyyy-MM-dd"), (tc - hoje).Days, null));
+            }
+        }
+
         // ── Advertência escrita/suspensão sem via assinada anexada ──
         var desde60 = hoje.AddDays(-60);
         var advs = await (from a in db.Advertencias.AsNoTracking()
@@ -138,8 +197,8 @@ public class RhController(SistemaDbContext db) : ControllerBase
                 "Anexe a via assinada pela colaboradora. Se ela se recusou a assinar, marque \"recusou assinar\" e colha a assinatura de 2 testemunhas.",
                 null, null, null));
 
-        var ordem = new Dictionary<string, int> { ["vencida"] = 0, ["urgente"] = 1, ["atencao"] = 2 };
-        return lista.OrderBy(p => ordem.GetValueOrDefault(p.Nivel, 3)).ThenBy(p => p.DiasRestantes ?? 9999).ToList();
+        var ordem = new Dictionary<string, int> { ["vencida"] = 0, ["urgente"] = 1, ["atencao"] = 2, ["info"] = 3 };
+        return lista.OrderBy(p => ordem.GetValueOrDefault(p.Nivel, 4)).ThenBy(p => p.DiasRestantes ?? 9999).ToList();
     }
 
     [HttpGet("pendencias")]

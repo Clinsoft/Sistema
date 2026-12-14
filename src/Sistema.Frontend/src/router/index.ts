@@ -110,6 +110,8 @@ const router = createRouter({
       meta: { titulo: 'Processo de Admissão' } },
     { path: '/equipe/escala', component: () => import('@/modules/equipe/EscalaView.vue'),
       meta: { titulo: 'Escala de Trabalho' } },
+    { path: '/equipe/pasta', component: () => import('@/modules/equipe/PastaColaboradoraView.vue'),
+      meta: { titulo: 'Pasta da Colaboradora' } },
     { path: '/equipe/advertencias', component: () => import('@/modules/equipe/AdvertenciasView.vue'),
       meta: { titulo: 'Advertências' } },
     { path: '/equipe/pendencias', component: () => import('@/modules/equipe/PendenciasRhView.vue'),

@@ -125,7 +125,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
@@ -275,5 +275,6 @@ async function carregarVt() {
   catch { notif.erro('Erro ao calcular o VT.') }
 }
 
+watch(aba, a => { if (a === 'vt') carregarVt() })
 onMounted(async () => { await carregarColaboradores(); if (uid.value) await carregarPasta(); carregarVt() })
 </script>

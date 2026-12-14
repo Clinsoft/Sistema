@@ -229,6 +229,24 @@ public class RhController(SistemaDbContext db) : ControllerBase
                         marco.ToString("yyyy-MM-dd"), d, new { referencia = ref_ }));
             }
 
+        // ── Ponto: ajustes pedidos pela colaboradora aguardando o gestor; espelho contestado ──
+        var ajPend = await (from a in db.AjustesPonto.AsNoTracking()
+                            join u in db.Usuarios.AsNoTracking() on a.UsuarioId equals u.Id
+                            where a.EmpresaId == empresaId && a.Status == "Pendente" && a.SolicitadoPor == "Colaboradora"
+                            select new { a.UsuarioId, u.Nome, u.LocalEstoqueId, a.Data }).ToListAsync(ct);
+        foreach (var g in ajPend.GroupBy(x => x.UsuarioId))
+            lista.Add(new("ponto", "urgente", g.Key, g.First().Nome, NomeLoja(g.First().LocalEstoqueId),
+                $"{g.Count()} ajuste(s) de ponto para aprovar", "Ela pediu inclusão de marcação esquecida. Confira em RH → Ponto → Ajustes.",
+                null, null, null));
+        var desde45 = DateTime.UtcNow.AddDays(-45);
+        var contest = await (from e in db.EspelhosPontoAceite.AsNoTracking()
+                             join u in db.Usuarios.AsNoTracking() on e.UsuarioId equals u.Id
+                             where e.EmpresaId == empresaId && !e.Concordou && e.CriadoEm >= desde45
+                             select new { e.UsuarioId, u.Nome, u.LocalEstoqueId, e.Ano, e.Mes, e.Comentario }).ToListAsync(ct);
+        foreach (var e in contest)
+            lista.Add(new("ponto", "urgente", e.UsuarioId, e.Nome, NomeLoja(e.LocalEstoqueId), $"Contestou o espelho de {e.Mes:00}/{e.Ano}",
+                $"\"{e.Comentario}\" — converse com ela e, se for o caso, lance o ajuste.", null, null, null));
+
         // ── Advertência escrita/suspensão sem via assinada anexada ──
         var desde60 = hoje.AddDays(-60);
         var advs = await (from a in db.Advertencias.AsNoTracking()

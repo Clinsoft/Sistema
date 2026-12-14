@@ -303,6 +303,24 @@ public class NotificacoesController(SistemaDbContext db) : ControllerBase
             rota = "/concorrencia"
         });
 
+        // Pendências do RH (férias vencendo, experiência, rescisão) — só gestão
+        if (User.IsInRole("Administrador") || User.IsInRole("Gerente"))
+        {
+            try
+            {
+                var rh = (await Sistema.API.Controllers.Equipe.RhController.Calcular(db, empresaId, ct))
+                    .Where(p => p.Nivel is "vencida" or "urgente").ToList();
+                if (rh.Count > 0) itens.Add(new
+                {
+                    tipo = "rh", quantidade = rh.Count, cor = rh.Any(p => p.Nivel == "vencida") ? "red-darken-2" : "amber-darken-3",
+                    icone = "mdi-account-alert-outline", titulo = "Pendências do RH",
+                    texto = string.Join(" · ", rh.Take(3).Select(p => $"{p.Nome.Split(' ')[0]}: {p.Titulo}")),
+                    rota = "/equipe/pendencias"
+                });
+            }
+            catch { /* não derruba o sininho */ }
+        }
+
         // Premiação do mês passado disponível (para o colaborador avaliado): avisa que a apuração
         // fechou e ele já pode conferir o próprio desempenho e prêmio em "Meu Desempenho".
         var usuarioId = Guid.TryParse(User.FindFirst("sub")?.Value

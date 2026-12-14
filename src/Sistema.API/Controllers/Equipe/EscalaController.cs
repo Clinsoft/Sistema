@@ -13,7 +13,7 @@ namespace Sistema.API.Controllers.Equipe;
 [Authorize]
 public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : ControllerBase
 {
-    private static readonly HashSet<string> Tipos = ["Trabalho", "Folga", "Feriado", "Falta", "Atestado"];
+    private static readonly HashSet<string> Tipos = ["Trabalho", "Folga", "Feriado", "Falta", "Atestado", "Ferias"];
 
     private Guid UsuarioId =>
         Guid.TryParse(User.FindFirst("sub")?.Value
@@ -152,7 +152,7 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
                           orderby e.Data
                           select new { e.Data, e.Tipo, e.Horario, e.Observacao, loja = l.Nome }).ToListAsync(ct);
         var linhas = dias.Select(d => $"{Sem[(int)d.Data.DayOfWeek]} {d.Data:dd/MM} — " +
-            (d.Tipo == "Trabalho" ? d.Horario ?? "Trabalho" : d.Tipo) +
+            (d.Tipo == "Trabalho" ? d.Horario ?? "Trabalho" : d.Tipo == "Ferias" ? "Férias" : d.Tipo) +
             (string.IsNullOrWhiteSpace(d.Observacao) ? "" : $" ({d.Observacao})") + $" · {d.loja}");
         var resumo = string.Join("\n", linhas);
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(resumo)))[..32];

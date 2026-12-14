@@ -118,3 +118,17 @@ public class AdmissaoDocumentoConfiguration : IEntityTypeConfiguration<AdmissaoD
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class FeriasColaboradorConfiguration : IEntityTypeConfiguration<FeriasColaborador>
+{
+    public void Configure(EntityTypeBuilder<FeriasColaborador> b)
+    {
+        b.ToTable("FeriasColaborador");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.AquisitivoInicio).HasColumnType("date");
+        b.Property(x => x.Inicio).HasColumnType("date");
+        b.Property(x => x.Observacao).HasMaxLength(200);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId });
+        b.Ignore(x => x.DomainEvents);
+    }
+}

@@ -208,7 +208,7 @@
         <v-card-text>
           <v-btn-toggle v-model="edit.tipo" mandatory color="primary" variant="outlined" divided class="mb-4">
             <v-btn value="Trabalho">Trabalho</v-btn><v-btn value="Folga">Folga</v-btn><v-btn value="Feriado">Feriado</v-btn>
-            <v-btn value="Falta">Falta</v-btn><v-btn value="Atestado">Atestado</v-btn>
+            <v-btn value="Falta">Falta</v-btn><v-btn value="Atestado">Atestado</v-btn><v-btn value="Ferias">Férias</v-btn>
           </v-btn-toggle>
           <template v-if="edit.tipo === 'Atestado'">
             <div class="text-caption mb-1">Falta médica — anexe o atestado (foto ou PDF). Se ficar sem anexo, a colaboradora tem 48h para enviar pelo sistema; depois vira falta.</div>
@@ -322,7 +322,7 @@ function irHoje() { inicioSemana.value = domingoDe(new Date()) }
 // ── leitura ──
 const mapa = computed(() => { const m = new Map<string, Dia>(); for (const d of dias.value) m.set(`${d.usuarioId}|${d.data}`, d); return m })
 const dia = (uid: string, data: string) => mapa.value.get(`${uid}|${data}`)
-const rotulo = (d: Dia) => d.tipo === 'Trabalho' ? (d.horario || 'Trabalho') : d.tipo === 'Atestado' ? (d.atestadoNome ? 'Atestado 📎' : 'Atestado (sem anexo)') : d.tipo
+const rotulo = (d: Dia) => d.tipo === 'Trabalho' ? (d.horario || 'Trabalho') : d.tipo === 'Atestado' ? (d.atestadoNome ? 'Atestado 📎' : 'Atestado (sem anexo)') : d.tipo === 'Ferias' ? 'Férias 🏖️' : d.tipo
 function faixas(h?: string | null) {
   const r: [number, number][] = []
   const re = /(\d{1,2})(?:[h:](\d{2})?)?\s*[–-]\s*(\d{1,2})(?:[h:](\d{2})?)?/g
@@ -336,6 +336,7 @@ function classe(d?: Dia) {
   if (d.tipo === 'Feriado') return 'feriado'
   if (d.tipo === 'Falta') return 'falta'
   if (d.tipo === 'Atestado') return 'atestado'
+  if (d.tipo === 'Ferias') return 'ferias'
   const f = faixas(d.horario); if (!f.length) return 'dom'
   const ini = f[0][0], fim = f[f.length - 1][1]
   if (fim >= 21) return 'fecha'
@@ -545,6 +546,7 @@ onMounted(() => { if (ehAtendente.value) aba.value = 'minha'; carregar() })
 .feriado, .leg.feriado { background: #fbe3e3; color: #a12f2f; }
 .falta, .leg.falta { background: #ffd9d6; color: #b3261e; font-weight: 600; }
 .atestado, .leg.atestado { background: #fff1cc; color: #8a6100; }
+.ferias, .leg.ferias { background: #d9f2f7; color: #0b6475; }
 .leg { border-radius: 4px; padding: 2px 8px; }
 .cards-h { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .ch { border-radius: 10px; padding: 12px 14px; font-size: 15px; line-height: 1.5; }

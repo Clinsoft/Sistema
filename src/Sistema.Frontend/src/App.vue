@@ -127,6 +127,8 @@
             <template #activator="{ props }">
               <v-list-item v-bind="props" prepend-icon="mdi-account-heart-outline" title="RH" color="amber-darken-2" rounded="lg" />
             </template>
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-account-alert-outline" title="Pendências do RH"
+              to="/equipe/pendencias" value="/equipe/pendencias" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="!ehAtendente" prepend-icon="mdi-account-tie-outline" title="Colaboradores"
               to="/cadastros/colaboradores" value="/cadastros/colaboradores" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-account-plus-outline" title="Admissão"

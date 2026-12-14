@@ -202,13 +202,24 @@
     </v-dialog>
 
     <!-- ── Editor do dia ── -->
-    <v-dialog v-model="dlg" max-width="460">
+    <v-dialog v-model="dlg" max-width="560">
       <v-card v-if="edit">
         <v-card-title>{{ edit.nome }} · {{ edit.rotuloDia }}</v-card-title>
         <v-card-text>
           <v-btn-toggle v-model="edit.tipo" mandatory color="primary" variant="outlined" divided class="mb-4">
             <v-btn value="Trabalho">Trabalho</v-btn><v-btn value="Folga">Folga</v-btn><v-btn value="Feriado">Feriado</v-btn>
+            <v-btn value="Falta">Falta</v-btn><v-btn value="Atestado">Atestado</v-btn>
           </v-btn-toggle>
+          <template v-if="edit.tipo === 'Atestado'">
+            <div class="text-caption mb-1">Falta médica — anexe o atestado (foto ou PDF)</div>
+            <div v-if="edit.atestadoNome" class="d-flex align-center ga-2 mb-2">
+              <v-icon size="small" color="success">mdi-paperclip</v-icon>
+              <a href="#" class="text-body-2" @click.prevent="verAtestado(edit.usuarioId, edit.data)">{{ edit.atestadoNome }}</a>
+              <v-btn size="x-small" variant="text" color="error" :loading="removendoAtestado" @click="removerAtestado">Remover</v-btn>
+            </div>
+            <v-file-input v-model="arquivoAtestado" :label="edit.atestadoNome ? 'Trocar atestado' : 'Anexar atestado'"
+              accept="image/*,.pdf" prepend-icon="mdi-paperclip" density="compact" show-size />
+          </template>
           <template v-if="edit.tipo === 'Trabalho'">
             <div class="text-caption mb-1">Horários prontos</div>
             <div class="d-flex flex-wrap ga-2 mb-3">
@@ -217,7 +228,7 @@
             </div>
             <v-text-field v-model="edit.horario" label="Horário" placeholder="8h–12h / 14h–18h" density="compact" />
           </template>
-          <v-text-field v-model="edit.observacao" label="Observação (pausa, almoço…)" density="compact" />
+          <v-text-field v-model="edit.observacao" :label="edit.tipo === 'Falta' || edit.tipo === 'Atestado' ? 'Observação (motivo, CID, dias de afastamento…)' : 'Observação (pausa, almoço…)'" density="compact" />
         </v-card-text>
         <v-card-actions>
           <v-btn color="error" variant="text" @click="salvarDia(true)">Limpar dia</v-btn>
@@ -237,7 +248,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
 import ChecklistAbastecimento from './ChecklistAbastecimento.vue'
 
-interface Dia { usuarioId?: string; data: string; tipo: string; horario?: string | null; observacao?: string | null; loja?: string }
+interface Dia { usuarioId?: string; data: string; tipo: string; horario?: string | null; observacao?: string | null; loja?: string; atestadoNome?: string | null }
 const auth = useAuthStore()
 const notif = useNotifStore()
 const ehGestor = computed(() => ['Administrador', 'Gerente'].includes(auth.usuario?.role ?? ''))
@@ -311,7 +322,7 @@ function irHoje() { inicioSemana.value = domingoDe(new Date()) }
 // ── leitura ──
 const mapa = computed(() => { const m = new Map<string, Dia>(); for (const d of dias.value) m.set(`${d.usuarioId}|${d.data}`, d); return m })
 const dia = (uid: string, data: string) => mapa.value.get(`${uid}|${data}`)
-const rotulo = (d: Dia) => d.tipo === 'Folga' ? 'Folga' : d.tipo === 'Feriado' ? 'Feriado' : (d.horario || 'Trabalho')
+const rotulo = (d: Dia) => d.tipo === 'Trabalho' ? (d.horario || 'Trabalho') : d.tipo === 'Atestado' ? (d.atestadoNome ? 'Atestado 📎' : 'Atestado (sem anexo)') : d.tipo
 function faixas(h?: string | null) {
   const r: [number, number][] = []
   const re = /(\d{1,2})(?:[h:](\d{2})?)?\s*[–-]\s*(\d{1,2})(?:[h:](\d{2})?)?/g
@@ -323,6 +334,8 @@ function classe(d?: Dia) {
   if (!d) return ''
   if (d.tipo === 'Folga') return 'folga'
   if (d.tipo === 'Feriado') return 'feriado'
+  if (d.tipo === 'Falta') return 'falta'
+  if (d.tipo === 'Atestado') return 'atestado'
   const f = faixas(d.horario); if (!f.length) return 'dom'
   const ini = f[0][0], fim = f[f.length - 1][1]
   if (fim >= 21) return 'fecha'
@@ -417,12 +430,15 @@ async function carregarMinha() {
 
 // ── edição ──
 const dlg = ref(false)
-const edit = ref<{ usuarioId: string; nome: string; data: string; rotuloDia: string; tipo: string; horario: string; observacao: string } | null>(null)
+const edit = ref<{ usuarioId: string; nome: string; data: string; rotuloDia: string; tipo: string; horario: string; observacao: string; atestadoNome: string | null } | null>(null)
+const arquivoAtestado = ref<File | File[] | null>(null)
+const removendoAtestado = ref(false)
 function abrir(c: { id: string; nome: string }, d: { iso: string; semana: string; rotulo: string }) {
   if (!ehGestor.value) return
   const x = dia(c.id, d.iso)
   edit.value = { usuarioId: c.id, nome: c.nome, data: d.iso, rotuloDia: `${d.semana} ${d.rotulo}`,
-    tipo: x?.tipo ?? 'Trabalho', horario: x?.horario ?? '', observacao: x?.observacao ?? '' }
+    tipo: x?.tipo ?? 'Trabalho', horario: x?.horario ?? '', observacao: x?.observacao ?? '', atestadoNome: x?.atestadoNome ?? null }
+  arquivoAtestado.value = null
   dlg.value = true
 }
 async function gravar(lista: Dia[]) {
@@ -435,10 +451,34 @@ async function salvarDia(limpar: boolean) {
     const e = edit.value
     await gravar([{ usuarioId: e.usuarioId, data: e.data, tipo: limpar ? '' : e.tipo,
       horario: e.tipo === 'Trabalho' ? e.horario : null, observacao: e.observacao }])
+    const arq = Array.isArray(arquivoAtestado.value) ? arquivoAtestado.value[0] : arquivoAtestado.value
+    if (!limpar && e.tipo === 'Atestado' && arq) {
+      const fd = new FormData()
+      fd.append('empresaId', auth.empresaId as string); fd.append('usuarioId', e.usuarioId); fd.append('data', e.data)
+      fd.append('arquivo', arq)
+      await api.post('/escala/atestado', fd)
+      notif.ok('Atestado anexado.')
+    } else if (!limpar && e.tipo === 'Atestado' && !e.atestadoNome) notif.aviso('Atestado salvo sem anexo — anexe o arquivo depois.')
     dlg.value = false
     await carregar()
   } catch (err: any) { notif.erro(err?.response?.data?.mensagem ?? 'Erro ao salvar.') }
   finally { salvando.value = false }
+}
+async function verAtestado(usuarioId: string, data: string) {
+  try {
+    const r = await api.get('/escala/atestado', { params: { empresaId: auth.empresaId, usuarioId, data }, responseType: 'blob' })
+    window.open(URL.createObjectURL(r.data), '_blank')
+  } catch { notif.erro('Não foi possível abrir o atestado.') }
+}
+async function removerAtestado() {
+  if (!edit.value) return
+  removendoAtestado.value = true
+  try {
+    await api.delete('/escala/atestado', { params: { empresaId: auth.empresaId, usuarioId: edit.value.usuarioId, data: edit.value.data } })
+    edit.value.atestadoNome = null
+    await carregar()
+  } catch { notif.erro('Erro ao remover o atestado.') }
+  finally { removendoAtestado.value = false }
 }
 const dlgGerar = ref(false)
 const gerando = ref(false)
@@ -503,6 +543,8 @@ onMounted(() => { if (ehAtendente.value) aba.value = 'minha'; carregar() })
 .dom, .leg.dom { background: #efe8f7; color: #5b3f86; }
 .folga, .leg.folga { background: #eef0ec; color: #6b7569; }
 .feriado, .leg.feriado { background: #fbe3e3; color: #a12f2f; }
+.falta, .leg.falta { background: #ffd9d6; color: #b3261e; font-weight: 600; }
+.atestado, .leg.atestado { background: #fff1cc; color: #8a6100; }
 .leg { border-radius: 4px; padding: 2px 8px; }
 .cards-h { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .ch { border-radius: 10px; padding: 12px 14px; font-size: 15px; line-height: 1.5; }

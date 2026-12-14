@@ -59,13 +59,16 @@ public class GeradorEscalaService(SistemaDbContext db)
         // grava: apaga o período da loja e insere o novo
         var velhos = await db.EscalasDia.Where(e => e.EmpresaId == empresaId && e.LocalEstoqueId == lojaId
             && e.Data >= inicio && e.Data <= fim).ToListAsync(ct);
-        db.EscalasDia.RemoveRange(velhos);
+        // falta/atestado já lançados são registro do que aconteceu: não apaga nem sobrescreve
+        var ocorrencias = velhos.Where(e => e.Tipo is "Falta" or "Atestado").Select(e => (e.UsuarioId, e.Data.Date)).ToHashSet();
+        db.EscalasDia.RemoveRange(velhos.Where(e => e.Tipo is not ("Falta" or "Atestado")));
         foreach (var grp in gerado.GroupBy(g => g.Key.Item2))
         {
             var dia = grp.Key;
             var trabalhando = grp.Where(g => g.Value is S or V).Select(g => g.Key.Item1).OrderBy(id => pessoas.IndexOf(id)).ToList();
             foreach (var ((uid, data), cod) in grp)
             {
+                if (ocorrencias.Contains((uid, data.Date))) continue;
                 var (tipo, horario, obs) = Texto(cod, trabalhando.IndexOf(uid));
                 db.EscalasDia.Add(EscalaDia.Criar(empresaId, lojaId, uid, data, tipo, horario, obs));
             }

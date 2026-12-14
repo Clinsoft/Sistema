@@ -137,6 +137,8 @@
               to="/equipe/escala" value="/equipe/escala" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-medical-bag" title="Faltas e Atestados"
               to="/equipe/faltas" value="/equipe/faltas" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-alert-octagon-outline" title="Advertências"
+              to="/equipe/advertencias" value="/equipe/advertencias" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-account-cash-outline" title="Prever folha"
               color="amber-darken-2" rounded="lg" class="pl-4" :disabled="gerandoFolha" @click="preverFolha">
               <template #append><v-progress-circular v-if="gerandoFolha" indeterminate size="16" width="2" /></template>

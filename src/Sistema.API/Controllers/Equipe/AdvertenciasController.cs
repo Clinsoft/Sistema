@@ -145,7 +145,7 @@ public class AdvertenciasController(SistemaDbContext db, IWebHostEnvironment env
         => Ok((await db.Usuarios.AsNoTracking()
             .Where(u => u.EmpresaId == empresaId && u.Ativo && u.Salario != null && u.Salario > 0)
             .OrderBy(u => u.Nome).Select(u => new { u.Id, u.Nome, u.Cargo }).ToListAsync(ct))
-            .Where(u => !RhController.EhSocio(u.Cargo)).Select(u => new { u.Id, u.Nome });
+            .Where(u => !RhController.EhSocio(u.Cargo)).Select(u => new { u.Id, u.Nome }));
 
     /// <summary>Dados da empresa para imprimir o documento.</summary>
     [HttpGet("empresa")]

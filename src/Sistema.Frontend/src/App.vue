@@ -406,6 +406,7 @@
           </router-view>
         </v-container>
         <AceiteEscalaDialog v-if="!ehContador" />
+        <AtestadoPendenteDialog v-if="!ehContador" />
         <LembreteAbastecimento v-if="!ehContador" />
       </v-main>
     </template>
@@ -437,6 +438,7 @@ import { useAssinaturaStore } from '@/stores/assinatura'
 import { storeToRefs } from 'pinia'
 import { branding } from '@/branding'
 import AceiteEscalaDialog from '@/modules/equipe/AceiteEscalaDialog.vue'
+import AtestadoPendenteDialog from '@/modules/equipe/AtestadoPendenteDialog.vue'
 import LembreteAbastecimento from '@/modules/equipe/LembreteAbastecimento.vue'
 
 const auth = useAuthStore()

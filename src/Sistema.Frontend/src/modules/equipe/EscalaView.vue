@@ -211,7 +211,7 @@
             <v-btn value="Falta">Falta</v-btn><v-btn value="Atestado">Atestado</v-btn>
           </v-btn-toggle>
           <template v-if="edit.tipo === 'Atestado'">
-            <div class="text-caption mb-1">Falta médica — anexe o atestado (foto ou PDF)</div>
+            <div class="text-caption mb-1">Falta médica — anexe o atestado (foto ou PDF). Se ficar sem anexo, a colaboradora tem 48h para enviar pelo sistema; depois vira falta.</div>
             <div v-if="edit.atestadoNome" class="d-flex align-center ga-2 mb-2">
               <v-icon size="small" color="success">mdi-paperclip</v-icon>
               <a href="#" class="text-body-2" @click.prevent="verAtestado(edit.usuarioId, edit.data)">{{ edit.atestadoNome }}</a>
@@ -458,7 +458,7 @@ async function salvarDia(limpar: boolean) {
       fd.append('arquivo', arq)
       await api.post('/escala/atestado', fd)
       notif.ok('Atestado anexado.')
-    } else if (!limpar && e.tipo === 'Atestado' && !e.atestadoNome) notif.aviso('Atestado salvo sem anexo — anexe o arquivo depois.')
+    } else if (!limpar && e.tipo === 'Atestado' && !e.atestadoNome) notif.aviso('Atestado salvo sem anexo — a colaboradora será avisada no sistema para enviar em até 48h; senão vira falta.')
     dlg.value = false
     await carregar()
   } catch (err: any) { notif.erro(err?.response?.data?.mensagem ?? 'Erro ao salvar.') }

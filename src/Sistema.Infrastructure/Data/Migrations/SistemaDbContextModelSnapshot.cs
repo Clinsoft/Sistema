@@ -1854,6 +1854,9 @@ namespace Sistema.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<DateTime?>("AtestadoPrazo")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("AtualizadoEm")
                         .HasColumnType("datetime2");
 
@@ -1886,6 +1889,9 @@ namespace Sistema.Infrastructure.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AtestadoPrazo")
+                        .HasFilter("[AtestadoPrazo] IS NOT NULL");
 
                     b.HasIndex("EmpresaId", "LocalEstoqueId", "Data");
 

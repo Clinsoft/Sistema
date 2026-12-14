@@ -184,6 +184,51 @@ public class RhController(SistemaDbContext db) : ControllerBase
             }
         }
 
+        // ── Documentos da empresa (PGR, PCMSO…) vencendo ──
+        var docs = await db.DocumentosEmpresa.AsNoTracking().Where(d => d.EmpresaId == empresaId && d.Validade != null).ToListAsync(ct);
+        foreach (var g in docs.GroupBy(d => d.Tipo))
+        {
+            var ult = g.OrderByDescending(d => d.Validade).First();
+            var d = (ult.Validade!.Value - hoje).Days;
+            if (d <= 45)
+                lista.Add(new("documento", d < 0 ? "vencida" : "urgente", Guid.Empty, ult.Titulo, null,
+                    d < 0 ? $"{ult.Tipo} vencido em {ult.Validade:dd/MM/yyyy}" : $"{ult.Tipo} vence em {ult.Validade:dd/MM/yyyy}",
+                    "Peça a renovação à clínica/responsável e anexe o novo documento em RH → Documentos da Empresa.",
+                    ult.Validade?.ToString("yyyy-MM-dd"), d, null));
+        }
+        foreach (var t in new[] { "PGR", "PCMSO" })
+            if (!docs.Any(x => x.Tipo == t) && !await db.DocumentosEmpresa.AnyAsync(x => x.EmpresaId == empresaId && x.Tipo == t, ct))
+                lista.Add(new("documento", "atencao", Guid.Empty, t, null, $"{t} não cadastrado",
+                    t == "PGR" ? "Programa de Gerenciamento de Riscos (NR-1) — obrigatório. Peça à clínica de medicina do trabalho e anexe."
+                               : "Programa de Controle Médico (NR-7) — obrigatório; define a periodicidade dos exames. Peça à clínica e anexe.",
+                    null, null, null));
+
+        // ── Regulamento interno sem assinatura (se houver regulamento cadastrado) ──
+        if (await db.DocumentosEmpresa.AnyAsync(x => x.EmpresaId == empresaId && x.Tipo == "Regulamento", ct))
+        {
+            var assinaram = await db.RegistrosRh.AsNoTracking()
+                .Where(r => r.EmpresaId == empresaId && r.Tipo == "Documento" && r.Subtipo == "Regulamento interno")
+                .Select(r => r.UsuarioId).Distinct().ToListAsync(ct);
+            foreach (var c in clt.Where(c => !assinaram.Contains(c.Id)))
+                lista.Add(new("regulamento", "atencao", c.Id, c.Nome, NomeLoja(c.LocalEstoqueId), "Regulamento interno não assinado",
+                    "Imprima o regulamento (RH → Documentos da Empresa), colha a assinatura e marque como assinado.", null, null, null));
+        }
+
+        // ── Avaliação de experiência a fazer (marco nos próximos 10 dias ou já passou há até 5, sem avaliação) ──
+        var avals = await db.FormulariosRh.AsNoTracking().Where(f => f.EmpresaId == empresaId && f.Tipo == "Experiencia")
+            .Select(f => new { f.UsuarioId, f.Referencia }).ToListAsync(ct);
+        foreach (var c in clt.Where(c => c.DataAdmissao != null))
+            foreach (var (ref_, dias) in new[] { ("45", 44), ("90", 89) })
+            {
+                var marco = c.DataAdmissao!.Value.Date.AddDays(dias);
+                var d = (marco - hoje).Days;
+                if (d is >= -5 and <= 10 && !avals.Any(a => a.UsuarioId == c.Id && a.Referencia == ref_))
+                    lista.Add(new("avaliacao", d <= 3 ? "urgente" : "atencao", c.Id, c.Nome, NomeLoja(c.LocalEstoqueId),
+                        $"Avaliar experiência ({ref_} dias) até {marco:dd/MM}",
+                        "Preencha a avaliação (RH → Avaliações e Pesquisas) para registrar a decisão: prorrogar, efetivar ou encerrar.",
+                        marco.ToString("yyyy-MM-dd"), d, new { referencia = ref_ }));
+            }
+
         // ── Advertência escrita/suspensão sem via assinada anexada ──
         var desde60 = hoje.AddDays(-60);
         var advs = await (from a in db.Advertencias.AsNoTracking()

@@ -82,6 +82,10 @@ public class SistemaDbContext(DbContextOptions<SistemaDbContext> options, IMedia
     public DbSet<Sistema.Domain.Equipe.Entities.Advertencia> Advertencias => Set<Sistema.Domain.Equipe.Entities.Advertencia>();
     public DbSet<Sistema.Domain.Equipe.Entities.RegistroRh> RegistrosRh => Set<Sistema.Domain.Equipe.Entities.RegistroRh>();
     public DbSet<Sistema.Domain.Equipe.Entities.FichaColaborador> FichasColaborador => Set<Sistema.Domain.Equipe.Entities.FichaColaborador>();
+    public DbSet<Sistema.Domain.Equipe.Entities.DocumentoEmpresa> DocumentosEmpresa => Set<Sistema.Domain.Equipe.Entities.DocumentoEmpresa>();
+    public DbSet<Sistema.Domain.Equipe.Entities.FormularioRh> FormulariosRh => Set<Sistema.Domain.Equipe.Entities.FormularioRh>();
+    public DbSet<Sistema.Domain.Equipe.Entities.PesquisaClima> PesquisasClima => Set<Sistema.Domain.Equipe.Entities.PesquisaClima>();
+    public DbSet<Sistema.Domain.Equipe.Entities.ClimaParticipacao> ClimaParticipacoes => Set<Sistema.Domain.Equipe.Entities.ClimaParticipacao>();
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana> EscalasTarefaSemana => Set<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana>();
     public DbSet<Sistema.Domain.Equipe.Entities.ChecklistDia> ChecklistsDia => Set<Sistema.Domain.Equipe.Entities.ChecklistDia>();
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaAceite> EscalaAceites => Set<Sistema.Domain.Equipe.Entities.EscalaAceite>();

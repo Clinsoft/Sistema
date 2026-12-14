@@ -17,6 +17,7 @@ public class EscalaDiaConfiguration : IEntityTypeConfiguration<EscalaDia>
         b.Property(x => x.AtestadoArquivo).HasMaxLength(100);
         b.Property(x => x.AtestadoNome).HasMaxLength(200);
         b.Property(x => x.AtestadoContentType).HasMaxLength(100);
+        b.HasIndex(x => x.AtestadoPrazo).HasFilter("[AtestadoPrazo] IS NOT NULL");
         b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Data }).IsUnique();
         b.HasIndex(x => new { x.EmpresaId, x.LocalEstoqueId, x.Data });
         b.Ignore(x => x.DomainEvents);

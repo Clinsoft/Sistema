@@ -311,10 +311,10 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
                       && (e.Tipo == "Falta" || e.Tipo == "Atestado")
                       && (localEstoqueId == null || e.LocalEstoqueId == localEstoqueId)
                 orderby e.Data descending, u.Nome
-                select new { e.UsuarioId, nome = u.Nome, e.LocalEstoqueId, loja = l.Nome, e.Data, e.Tipo, e.Observacao, e.AtestadoNome };
+                select new { e.UsuarioId, nome = u.Nome, e.LocalEstoqueId, loja = l.Nome, e.Data, e.Tipo, e.Observacao, e.AtestadoNome, e.AtestadoPrazo };
         var lista = await q.ToListAsync(ct);
         return Ok(lista.Select(x => new { x.UsuarioId, x.nome, x.LocalEstoqueId, x.loja, data = x.Data.ToString("yyyy-MM-dd"),
-            x.Tipo, x.Observacao, x.AtestadoNome }));
+            x.Tipo, x.Observacao, x.AtestadoNome, atestadoPrazo = x.AtestadoPrazo }));
     }
 
     // ── Atestado (falta médica) ────────────────────────────────────────────
@@ -345,10 +345,17 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
     {
         if (arquivo is null || arquivo.Length == 0) return BadRequest(new { mensagem = "Selecione o arquivo do atestado." });
         if (arquivo.Length > 12_000_000) return BadRequest(new { mensagem = "Arquivo muito grande (máx. 12 MB)." });
-        var ext = Path.GetExtension(arquivo.FileName).ToLowerInvariant();
-        if (!MimesAtestado.TryGetValue(ext, out var mime)) return BadRequest(new { mensagem = "Envie foto (JPG/PNG/HEIC) ou PDF." });
         var e = await db.EscalasDia.FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == usuarioId && x.Data == data.Date, ct);
         if (e is null || e.Tipo != "Atestado") return BadRequest(new { mensagem = "Marque o dia como Atestado antes de anexar." });
+        return await GravarAtestado(e, arquivo, ct);
+    }
+
+    private async Task<IActionResult> GravarAtestado(EscalaDia e, IFormFile? arquivo, CancellationToken ct)
+    {
+        if (arquivo is null || arquivo.Length == 0) return BadRequest(new { mensagem = "Selecione o arquivo do atestado." });
+        if (arquivo.Length > 12_000_000) return BadRequest(new { mensagem = "Arquivo muito grande (máx. 12 MB)." });
+        var ext = Path.GetExtension(arquivo.FileName).ToLowerInvariant();
+        if (!MimesAtestado.TryGetValue(ext, out var mime)) return BadRequest(new { mensagem = "Envie foto (JPG/PNG/HEIC) ou PDF." });
         var nome = $"{e.Id:N}_{Guid.NewGuid():N}{ext}";
         await using (var fs = System.IO.File.Create(Path.Combine(PastaAtestados(), nome)))
             await arquivo.CopyToAsync(fs, ct);
@@ -371,6 +378,33 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
         var c = Path.Combine(PastaAtestados(), e.AtestadoArquivo);
         if (!System.IO.File.Exists(c)) return NotFound();
         return PhysicalFile(c, e.AtestadoContentType ?? "application/octet-stream", e.AtestadoNome, enableRangeProcessing: false);
+    }
+
+    /// <summary>Atestados que a própria colaboradora precisa enviar (marcados pelo RH, sem anexo, dentro do prazo).</summary>
+    [HttpGet("meus-atestados-pendentes")]
+    public async Task<IActionResult> MeusAtestadosPendentes([FromQuery] Guid empresaId, CancellationToken ct)
+    {
+        var uid = UsuarioId; var agora = DateTime.UtcNow;
+        var l = await (from e in db.EscalasDia.AsNoTracking()
+                       join lj in db.LocaisEstoque.AsNoTracking() on e.LocalEstoqueId equals lj.Id
+                       where e.EmpresaId == empresaId && e.UsuarioId == uid && e.Tipo == "Atestado"
+                             && e.AtestadoArquivo == null && e.AtestadoPrazo != null && e.AtestadoPrazo > agora
+                       orderby e.Data
+                       select new { e.Data, e.AtestadoPrazo, loja = lj.Nome }).ToListAsync(ct);
+        return Ok(l.Select(x => new { data = x.Data.ToString("yyyy-MM-dd"), prazo = DateTime.SpecifyKind(x.AtestadoPrazo!.Value, DateTimeKind.Utc), x.loja }));
+    }
+
+    /// <summary>A colaboradora envia o próprio atestado (só para dia marcado como Atestado pelo RH, dentro do prazo).</summary>
+    [HttpPost("meu-atestado")]
+    [RequestSizeLimit(15_000_000)]
+    public async Task<IActionResult> EnviarMeuAtestado([FromForm] Guid empresaId, [FromForm] DateTime data, IFormFile? arquivo, CancellationToken ct)
+    {
+        var uid = UsuarioId;
+        var e = await db.EscalasDia.FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == uid && x.Data == data.Date, ct);
+        if (e is null || e.Tipo != "Atestado") return BadRequest(new { mensagem = "Esse dia não está marcado como atestado." });
+        if (e.AtestadoArquivo is null && e.AtestadoPrazo is not null && e.AtestadoPrazo < DateTime.UtcNow)
+            return BadRequest(new { mensagem = "O prazo de 48h para enviar o atestado venceu. Fale com a gestão." });
+        return await GravarAtestado(e, arquivo, ct);
     }
 
     [HttpDelete("atestado")]

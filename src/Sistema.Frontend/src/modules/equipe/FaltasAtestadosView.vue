@@ -53,6 +53,9 @@
           <a v-if="item.atestadoNome" href="#" @click.prevent="verAtestado(item)">
             <v-icon size="small">mdi-paperclip</v-icon> {{ item.atestadoNome }}
           </a>
+          <span v-else-if="item.tipo === 'Atestado' && item.atestadoPrazo" class="text-warning text-caption">
+            aguardando a colaboradora até {{ fmtPrazo(item.atestadoPrazo) }} — depois vira falta
+          </span>
           <span v-else-if="item.tipo === 'Atestado'" class="text-error text-caption">falta anexar</span>
           <span v-else class="text-disabled">—</span>
         </template>
@@ -80,6 +83,7 @@
             <div v-if="form.atestadoNome" class="text-body-2 mb-2"><v-icon size="small" color="success">mdi-paperclip</v-icon> {{ form.atestadoNome }}</div>
             <v-file-input v-model="arquivo" :label="form.atestadoNome ? 'Trocar atestado' : 'Anexar atestado (foto ou PDF)'"
               accept="image/*,.pdf" prepend-icon="mdi-paperclip" density="compact" show-size />
+            <div v-if="!form.atestadoNome" class="text-caption text-medium-emphasis mb-2">Sem o arquivo agora? A colaboradora recebe um aviso no sistema para enviar em até 48h; se não enviar, vira falta.</div>
           </template>
           <div v-if="aviso" class="text-caption text-warning">{{ aviso }}</div>
         </v-card-text>
@@ -100,12 +104,13 @@ import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
 
-interface Ocorrencia { usuarioId: string; nome: string; localEstoqueId: string; loja: string; data: string; tipo: string; observacao?: string | null; atestadoNome?: string | null }
+interface Ocorrencia { usuarioId: string; nome: string; localEstoqueId: string; loja: string; data: string; tipo: string; observacao?: string | null; atestadoNome?: string | null; atestadoPrazo?: string | null }
 
 const auth = useAuthStore()
 const notif = useNotifStore()
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const fmtData = (s: string) => s.split('-').reverse().join('/')
+const fmtPrazo = (s: string) => new Date(s.endsWith('Z') ? s : s + 'Z').toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 const mes = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 const tituloMes = computed(() => mes.value.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))

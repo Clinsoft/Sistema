@@ -18,6 +18,7 @@ public class EscalaDia : Entity
     public string? AtestadoArquivo { get; private set; }      // nome físico em App_Data/atestados
     public string? AtestadoNome { get; private set; }         // nome original do arquivo
     public string? AtestadoContentType { get; private set; }
+    public DateTime? AtestadoPrazo { get; private set; }      // UTC: até quando a colaboradora pode enviar; vencido sem anexo vira Falta
 
     private EscalaDia() { }
 
@@ -27,10 +28,13 @@ public class EscalaDia : Entity
         {
             EmpresaId = empresaId, LocalEstoqueId = localEstoqueId, UsuarioId = usuarioId,
             Data = data.Date, Tipo = tipo, Horario = horario, Observacao = observacao,
+            AtestadoPrazo = tipo == "Atestado" ? DateTime.UtcNow.AddHours(48) : null,
         };
 
     public void Atualizar(Guid localEstoqueId, string tipo, string? horario, string? observacao)
     {
+        if (tipo == "Atestado" && Tipo != "Atestado" && AtestadoArquivo is null) AtestadoPrazo = DateTime.UtcNow.AddHours(48);
+        if (tipo != "Atestado") AtestadoPrazo = null;
         LocalEstoqueId = localEstoqueId;
         Tipo = tipo;
         Horario = horario;
@@ -40,13 +44,25 @@ public class EscalaDia : Entity
 
     public void AnexarAtestado(string arquivo, string nome, string contentType)
     {
-        AtestadoArquivo = arquivo; AtestadoNome = nome; AtestadoContentType = contentType;
+        AtestadoArquivo = arquivo; AtestadoNome = nome; AtestadoContentType = contentType; AtestadoPrazo = null;
         AtualizadoEm = DateTime.UtcNow;
     }
 
     public void RemoverAtestado()
     {
         AtestadoArquivo = null; AtestadoNome = null; AtestadoContentType = null;
+        if (Tipo == "Atestado") AtestadoPrazo = DateTime.UtcNow.AddHours(48);
+        AtualizadoEm = DateTime.UtcNow;
+    }
+
+    /// <summary>Prazo do atestado venceu sem anexo: passa a contar como falta.</summary>
+    public void ConverterEmFalta()
+    {
+        Tipo = "Falta";
+        AtestadoPrazo = null;
+        var nota = "atestado não enviado em 48h";
+        Observacao = string.IsNullOrWhiteSpace(Observacao) ? nota : $"{Observacao} · {nota}";
+        if (Observacao.Length > 120) Observacao = Observacao[..120];
         AtualizadoEm = DateTime.UtcNow;
     }
 }

@@ -80,6 +80,8 @@ public class SistemaDbContext(DbContextOptions<SistemaDbContext> options, IMedia
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaDia> EscalasDia => Set<Sistema.Domain.Equipe.Entities.EscalaDia>();
     public DbSet<Sistema.Domain.Equipe.Entities.FeriasColaborador> FeriasColaborador => Set<Sistema.Domain.Equipe.Entities.FeriasColaborador>();
     public DbSet<Sistema.Domain.Equipe.Entities.Advertencia> Advertencias => Set<Sistema.Domain.Equipe.Entities.Advertencia>();
+    public DbSet<Sistema.Domain.Equipe.Entities.RegistroRh> RegistrosRh => Set<Sistema.Domain.Equipe.Entities.RegistroRh>();
+    public DbSet<Sistema.Domain.Equipe.Entities.FichaColaborador> FichasColaborador => Set<Sistema.Domain.Equipe.Entities.FichaColaborador>();
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana> EscalasTarefaSemana => Set<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana>();
     public DbSet<Sistema.Domain.Equipe.Entities.ChecklistDia> ChecklistsDia => Set<Sistema.Domain.Equipe.Entities.ChecklistDia>();
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaAceite> EscalaAceites => Set<Sistema.Domain.Equipe.Entities.EscalaAceite>();

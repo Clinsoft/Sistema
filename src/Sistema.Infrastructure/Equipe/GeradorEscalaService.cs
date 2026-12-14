@@ -60,8 +60,8 @@ public class GeradorEscalaService(SistemaDbContext db)
         var velhos = await db.EscalasDia.Where(e => e.EmpresaId == empresaId && e.LocalEstoqueId == lojaId
             && e.Data >= inicio && e.Data <= fim).ToListAsync(ct);
         // falta/atestado já lançados são registro do que aconteceu: não apaga nem sobrescreve
-        var ocorrencias = velhos.Where(e => e.Tipo is "Falta" or "Atestado").Select(e => (e.UsuarioId, e.Data.Date)).ToHashSet();
-        db.EscalasDia.RemoveRange(velhos.Where(e => e.Tipo is not ("Falta" or "Atestado")));
+        var ocorrencias = velhos.Where(e => e.Tipo is "Falta" or "Atestado" or "Ferias").Select(e => (e.UsuarioId, e.Data.Date)).ToHashSet();
+        db.EscalasDia.RemoveRange(velhos.Where(e => e.Tipo is not ("Falta" or "Atestado" or "Ferias")));
         foreach (var grp in gerado.GroupBy(g => g.Key.Item2))
         {
             var dia = grp.Key;

@@ -185,3 +185,64 @@ public class FichaColaboradorConfiguration : IEntityTypeConfiguration<FichaColab
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class DocumentoEmpresaConfiguration : IEntityTypeConfiguration<DocumentoEmpresa>
+{
+    public void Configure(EntityTypeBuilder<DocumentoEmpresa> b)
+    {
+        b.ToTable("DocumentosEmpresa");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Tipo).HasMaxLength(20);
+        b.Property(x => x.Titulo).HasMaxLength(150);
+        b.Property(x => x.Data).HasColumnType("date");
+        b.Property(x => x.Validade).HasColumnType("date");
+        b.Property(x => x.Responsavel).HasMaxLength(150);
+        b.Property(x => x.Arquivo).HasMaxLength(100);
+        b.Property(x => x.ArquivoNome).HasMaxLength(200);
+        b.Property(x => x.ArquivoContentType).HasMaxLength(100);
+        b.HasIndex(x => new { x.EmpresaId, x.Tipo });
+        b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class FormularioRhConfiguration : IEntityTypeConfiguration<FormularioRh>
+{
+    public void Configure(EntityTypeBuilder<FormularioRh> b)
+    {
+        b.ToTable("FormulariosRh");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Tipo).HasMaxLength(20);
+        b.Property(x => x.Referencia).HasMaxLength(20);
+        b.Property(x => x.Media).HasPrecision(4, 2);
+        b.Property(x => x.Decisao).HasMaxLength(80);
+        b.Property(x => x.Comentario).HasMaxLength(2000);
+        b.Property(x => x.PreenchidoPor).HasMaxLength(120);
+        b.Property(x => x.Data).HasColumnType("date");
+        b.HasIndex(x => new { x.EmpresaId, x.Tipo });
+        b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class PesquisaClimaConfiguration : IEntityTypeConfiguration<PesquisaClima>
+{
+    public void Configure(EntityTypeBuilder<PesquisaClima> b)
+    {
+        b.ToTable("PesquisasClima");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Titulo).HasMaxLength(120);
+        b.Property(x => x.Inicio).HasColumnType("date");
+        b.Property(x => x.Fim).HasColumnType("date");
+        b.Ignore(x => x.DomainEvents);
+    }
+}
+
+public class ClimaParticipacaoConfiguration : IEntityTypeConfiguration<ClimaParticipacao>
+{
+    public void Configure(EntityTypeBuilder<ClimaParticipacao> b)
+    {
+        b.ToTable("ClimaParticipacoes");
+        b.HasKey(x => x.Id);
+        b.HasIndex(x => new { x.PesquisaId, x.UsuarioId }).IsUnique();
+        b.Ignore(x => x.DomainEvents);
+    }
+}

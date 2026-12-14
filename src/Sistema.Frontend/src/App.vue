@@ -139,6 +139,10 @@
               to="/equipe/faltas" value="/equipe/faltas" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-folder-account-outline" title="Pasta da Colaboradora"
               to="/equipe/pasta" value="/equipe/pasta" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-clipboard-text-outline" title="Avaliações e Pesquisas"
+              to="/equipe/avaliacoes" value="/equipe/avaliacoes" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-file-certificate-outline" title="Documentos da Empresa"
+              to="/equipe/documentos" value="/equipe/documentos" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-alert-octagon-outline" title="Advertências"
               to="/equipe/advertencias" value="/equipe/advertencias" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-account-cash-outline" title="Prever folha"
@@ -394,6 +398,7 @@
         </v-container>
         <AceiteEscalaDialog v-if="!ehContador" />
         <AtestadoPendenteDialog v-if="!ehContador" />
+        <ClimaPendenteDialog v-if="!ehContador" />
         <LembreteAbastecimento v-if="!ehContador" />
       </v-main>
     </template>
@@ -424,6 +429,7 @@ import { useUiStore } from '@/stores/ui'
 import { storeToRefs } from 'pinia'
 import AceiteEscalaDialog from '@/modules/equipe/AceiteEscalaDialog.vue'
 import AtestadoPendenteDialog from '@/modules/equipe/AtestadoPendenteDialog.vue'
+import ClimaPendenteDialog from '@/modules/equipe/ClimaPendenteDialog.vue'
 import LembreteAbastecimento from '@/modules/equipe/LembreteAbastecimento.vue'
 
 const auth = useAuthStore()

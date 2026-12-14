@@ -297,6 +297,26 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
         return Ok(new { salvos });
     }
 
+    /// <summary>Faltas e atestados no período (RH). localEstoqueId opcional = todas as lojas.</summary>
+    [HttpGet("ocorrencias")]
+    [Authorize(Roles = "Administrador,Gerente")]
+    public async Task<IActionResult> Ocorrencias([FromQuery] Guid empresaId, [FromQuery] DateTime inicio,
+        [FromQuery] DateTime fim, [FromQuery] Guid? localEstoqueId, CancellationToken ct)
+    {
+        var ini = inicio.Date; var f = fim.Date;
+        var q = from e in db.EscalasDia.AsNoTracking()
+                join u in db.Usuarios.AsNoTracking() on e.UsuarioId equals u.Id
+                join l in db.LocaisEstoque.AsNoTracking() on e.LocalEstoqueId equals l.Id
+                where e.EmpresaId == empresaId && e.Data >= ini && e.Data <= f
+                      && (e.Tipo == "Falta" || e.Tipo == "Atestado")
+                      && (localEstoqueId == null || e.LocalEstoqueId == localEstoqueId)
+                orderby e.Data descending, u.Nome
+                select new { e.UsuarioId, nome = u.Nome, e.LocalEstoqueId, loja = l.Nome, e.Data, e.Tipo, e.Observacao, e.AtestadoNome };
+        var lista = await q.ToListAsync(ct);
+        return Ok(lista.Select(x => new { x.UsuarioId, x.nome, x.LocalEstoqueId, x.loja, data = x.Data.ToString("yyyy-MM-dd"),
+            x.Tipo, x.Observacao, x.AtestadoNome }));
+    }
+
     // ── Atestado (falta médica) ────────────────────────────────────────────
     private static readonly Dictionary<string, string> MimesAtestado = new(StringComparer.OrdinalIgnoreCase)
     {

@@ -37,6 +37,7 @@
         <v-btn v-else-if="p.tipo === 'rescisao'" size="small" variant="tonal" :to="p.titulo.startsWith('Desativada') ? '/cadastros/colaboradores' : '/financeiro/contas-pagar'">
           {{ p.titulo.startsWith('Desativada') ? 'Prever rescisão' : 'Contas a Pagar' }}
         </v-btn>
+        <v-btn v-else-if="p.tipo === 'advertencia'" size="small" variant="tonal" to="/equipe/advertencias">Advertências</v-btn>
         <v-btn v-else-if="p.tipo === 'cadastro'" size="small" variant="tonal" to="/cadastros/colaboradores">Abrir cadastro</v-btn>
       </div>
       <div class="text-body-2 mt-1 text-medium-emphasis">{{ p.detalhe }}</div>
@@ -127,7 +128,7 @@ const cards = [
 ]
 const corNivel = (n: string) => n === 'vencida' ? 'error' : n === 'urgente' ? 'orange-darken-2' : 'blue-grey'
 const corBorda = (n: string) => n === 'vencida' ? '#c62828' : n === 'urgente' ? '#ef6c00' : '#78909c'
-const icone = (t: string) => ({ ferias: 'mdi-beach', experiencia: 'mdi-account-clock-outline', rescisao: 'mdi-account-remove-outline', cadastro: 'mdi-card-account-details-outline' } as Record<string, string>)[t] ?? 'mdi-alert'
+const icone = (t: string) => ({ ferias: 'mdi-beach', experiencia: 'mdi-account-clock-outline', rescisao: 'mdi-account-remove-outline', cadastro: 'mdi-card-account-details-outline', advertencia: 'mdi-alert-octagon-outline' } as Record<string, string>)[t] ?? 'mdi-alert'
 
 async function carregar() {
   carregando.value = true

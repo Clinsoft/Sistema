@@ -125,6 +125,19 @@ public class RhController(SistemaDbContext db) : ControllerBase
                 prazo.ToString("yyyy-MM-dd"), d, null));
         }
 
+        // ── Advertência escrita/suspensão sem via assinada anexada ──
+        var desde60 = hoje.AddDays(-60);
+        var advs = await (from a in db.Advertencias.AsNoTracking()
+                          join u in db.Usuarios.AsNoTracking() on a.UsuarioId equals u.Id
+                          where a.EmpresaId == empresaId && a.Tipo != "Verbal" && a.ArquivoAssinado == null && !a.RecusouAssinar
+                              && a.Data >= desde60 && a.Data <= hoje.AddDays(-1)
+                          select new { a.UsuarioId, u.Nome, u.LocalEstoqueId, a.Data, a.Tipo }).ToListAsync(ct);
+        foreach (var a in advs)
+            lista.Add(new("advertencia", "atencao", a.UsuarioId, a.Nome, NomeLoja(a.LocalEstoqueId),
+                $"{(a.Tipo == "Suspensao" ? "Suspensão" : "Advertência")} de {a.Data:dd/MM} sem via assinada",
+                "Anexe a via assinada pela colaboradora. Se ela se recusou a assinar, marque \"recusou assinar\" e colha a assinatura de 2 testemunhas.",
+                null, null, null));
+
         var ordem = new Dictionary<string, int> { ["vencida"] = 0, ["urgente"] = 1, ["atencao"] = 2 };
         return lista.OrderBy(p => ordem.GetValueOrDefault(p.Nivel, 3)).ThenBy(p => p.DiasRestantes ?? 9999).ToList();
     }

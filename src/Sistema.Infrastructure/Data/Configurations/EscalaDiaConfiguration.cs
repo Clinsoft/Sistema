@@ -132,3 +132,24 @@ public class FeriasColaboradorConfiguration : IEntityTypeConfiguration<FeriasCol
         b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class AdvertenciaConfiguration : IEntityTypeConfiguration<Advertencia>
+{
+    public void Configure(EntityTypeBuilder<Advertencia> b)
+    {
+        b.ToTable("Advertencias");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Data).HasColumnType("date");
+        b.Property(x => x.DataFato).HasColumnType("date");
+        b.Property(x => x.Tipo).HasMaxLength(20);
+        b.Property(x => x.Motivo).HasMaxLength(80);
+        b.Property(x => x.Descricao).HasMaxLength(2000);
+        b.Property(x => x.Testemunhas).HasMaxLength(300);
+        b.Property(x => x.AplicadaPor).HasMaxLength(120);
+        b.Property(x => x.ArquivoAssinado).HasMaxLength(100);
+        b.Property(x => x.ArquivoNome).HasMaxLength(200);
+        b.Property(x => x.ArquivoContentType).HasMaxLength(100);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId });
+        b.Ignore(x => x.DomainEvents);
+    }
+}

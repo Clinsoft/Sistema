@@ -142,9 +142,10 @@ public class AdvertenciasController(SistemaDbContext db, IWebHostEnvironment env
 
     [HttpGet("colaboradores")]
     public async Task<IActionResult> Colaboradores([FromQuery] Guid empresaId, CancellationToken ct)
-        => Ok(await db.Usuarios.AsNoTracking()
+        => Ok((await db.Usuarios.AsNoTracking()
             .Where(u => u.EmpresaId == empresaId && u.Ativo && u.Salario != null && u.Salario > 0)
-            .OrderBy(u => u.Nome).Select(u => new { u.Id, u.Nome }).ToListAsync(ct));
+            .OrderBy(u => u.Nome).Select(u => new { u.Id, u.Nome, u.Cargo }).ToListAsync(ct))
+            .Where(u => !RhController.EhSocio(u.Cargo)).Select(u => new { u.Id, u.Nome });
 
     /// <summary>Dados da empresa para imprimir o documento.</summary>
     [HttpGet("empresa")]

@@ -91,6 +91,14 @@ public class SistemaDbContext(DbContextOptions<SistemaDbContext> options, IMedia
     public DbSet<Sistema.Domain.Equipe.Entities.AjustePonto> AjustesPonto => Set<Sistema.Domain.Equipe.Entities.AjustePonto>();
     public DbSet<Sistema.Domain.Equipe.Entities.EspelhoPontoAceite> EspelhosPontoAceite => Set<Sistema.Domain.Equipe.Entities.EspelhoPontoAceite>();
     public DbSet<Sistema.Domain.Equipe.Entities.PinPonto> PinsPonto => Set<Sistema.Domain.Equipe.Entities.PinPonto>();
+    public DbSet<Sistema.Domain.Equipe.Entities.Feriado> Feriados => Set<Sistema.Domain.Equipe.Entities.Feriado>();
+    public DbSet<Sistema.Domain.Equipe.Entities.FeriadoTrabalhado> FeriadosTrabalhados => Set<Sistema.Domain.Equipe.Entities.FeriadoTrabalhado>();
+    public DbSet<Sistema.Domain.Equipe.Entities.Holerite> Holerites => Set<Sistema.Domain.Equipe.Entities.Holerite>();
+    public DbSet<Sistema.Domain.Equipe.Entities.Comunicado> Comunicados => Set<Sistema.Domain.Equipe.Entities.Comunicado>();
+    public DbSet<Sistema.Domain.Equipe.Entities.ComunicadoCiencia> ComunicadosCiencia => Set<Sistema.Domain.Equipe.Entities.ComunicadoCiencia>();
+    public DbSet<Sistema.Domain.Equipe.Entities.PedidoFerias> PedidosFerias => Set<Sistema.Domain.Equipe.Entities.PedidoFerias>();
+    public DbSet<Sistema.Domain.Equipe.Entities.ChecklistDesligamento> ChecklistsDesligamento => Set<Sistema.Domain.Equipe.Entities.ChecklistDesligamento>();
+    public DbSet<Sistema.Domain.Equipe.Entities.AcidenteTrabalho> AcidentesTrabalho => Set<Sistema.Domain.Equipe.Entities.AcidenteTrabalho>();
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana> EscalasTarefaSemana => Set<Sistema.Domain.Equipe.Entities.EscalaTarefaSemana>();
     public DbSet<Sistema.Domain.Equipe.Entities.ChecklistDia> ChecklistsDia => Set<Sistema.Domain.Equipe.Entities.ChecklistDia>();
     public DbSet<Sistema.Domain.Equipe.Entities.EscalaAceite> EscalaAceites => Set<Sistema.Domain.Equipe.Entities.EscalaAceite>();

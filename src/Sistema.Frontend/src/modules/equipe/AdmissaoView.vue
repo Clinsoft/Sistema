@@ -76,10 +76,12 @@
           <!-- Link -->
           <div v-if="aberto" class="d-flex flex-wrap ga-2 mb-3 align-center">
             <v-btn size="small" color="green" variant="tonal" prepend-icon="mdi-whatsapp" :loading="enviandoZap" @click="enviarZap">Enviar link pelo WhatsApp</v-btn>
+            <v-btn size="small" color="teal" variant="tonal" prepend-icon="mdi-cellphone-message" @click="enviarMeuZap">Enviar pelo meu WhatsApp</v-btn>
             <v-btn size="small" variant="tonal" prepend-icon="mdi-content-copy" @click="copiar">Copiar link</v-btn>
             <v-btn size="small" variant="text" prepend-icon="mdi-pencil" @click="editar">Editar vaga</v-btn>
             <span v-if="det.processo.conviteEnviadoEm" class="text-caption text-medium-emphasis">Link enviado em {{ dataHora(det.processo.conviteEnviadoEm) }}</span>
           </div>
+          <div v-if="aberto" class="text-caption text-medium-emphasis mb-3" style="word-break: break-all">Link da candidata: <a :href="linkDe()" target="_blank">{{ linkDe() }}</a></div>
           <v-alert v-if="det.processo.motivo && det.processo.etapa !== 'Concluido'" density="compact" variant="tonal"
             :type="det.processo.etapa === 'Cancelado' ? 'error' : 'warning'" class="mb-3">{{ det.processo.motivo }}</v-alert>
 
@@ -317,6 +319,17 @@ async function salvarNova() {
 }
 
 const linkDe = () => `${window.location.origin}/#/admissao/${det.value.processo.token}`
+// Abre o WhatsApp (web/celular) do próprio gestor com a mensagem pronta — para quando o envio pelo sistema não chega.
+function enviarMeuZap() {
+  const p = det.value.processo
+  const nome = (p.nome ?? '').split(' ')[0]
+  const msg = p.etapa === 'ExameAdmissional'
+    ? `Olá, ${nome}! Depois de fazer o exame admissional, envie a foto do ASO (o atestado que a clínica entrega) por este link: ${linkDe()}`
+    : `Olá, ${nome}! Segue o link para preencher seus dados e enviar os documentos da sua admissão na EcoGranel: ${linkDe()}`
+  let fone = String(p.celular ?? '').replace(/\D/g, '')
+  if (fone && !fone.startsWith('55')) fone = '55' + fone
+  window.open(`https://wa.me/${fone}?text=${encodeURIComponent(msg)}`, '_blank')
+}
 async function copiar() {
   try { await navigator.clipboard.writeText(linkDe()); notif.ok('Link copiado.') } catch { prompt('Copie o link:', linkDe()) }
 }

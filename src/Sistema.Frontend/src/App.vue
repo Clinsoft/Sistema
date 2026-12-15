@@ -142,6 +142,10 @@
               to="/equipe/ponto" value="/equipe/ponto" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item prepend-icon="mdi-monitor-account" title="Terminal de Ponto"
               to="/ponto" value="/ponto" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-email-newsletter" title="Holerites, Comunicados e Férias"
+              to="/equipe/comunicacao" value="/equipe/comunicacao" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-calendar-star" title="Feriados"
+              to="/equipe/feriados" value="/equipe/feriados" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-medical-bag" title="Faltas e Atestados"
               to="/equipe/faltas" value="/equipe/faltas" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-folder-account-outline" title="Pasta da Colaboradora"
@@ -152,6 +156,14 @@
               to="/equipe/documentos" value="/equipe/documentos" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-alert-octagon-outline" title="Advertências"
               to="/equipe/advertencias" value="/equipe/advertencias" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-exit-run" title="Desligamentos"
+              to="/equipe/desligamentos" value="/equipe/desligamentos" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-hospital-box-outline" title="Acidentes de Trabalho (CAT)"
+              to="/equipe/acidentes" value="/equipe/acidentes" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-gift-outline" title="13º salário"
+              to="/equipe/13-salario" value="/equipe/13-salario" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="ehGestor" prepend-icon="mdi-chart-line" title="Indicadores de RH"
+              to="/equipe/indicadores" value="/equipe/indicadores" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item v-if="ehGestor" prepend-icon="mdi-account-cash-outline" title="Prever folha"
               color="amber-darken-2" rounded="lg" class="pl-4" :disabled="gerandoFolha" @click="preverFolha">
               <template #append><v-progress-circular v-if="gerandoFolha" indeterminate size="16" width="2" /></template>
@@ -162,6 +174,8 @@
             <v-list-item v-if="ehGestor" prepend-icon="mdi-file-sign" title="Aceites da Premiação"
               :append-icon="temRecurso('Premiacao') ? undefined : 'mdi-lock'"
               to="/desempenho/aceites" value="/desempenho/aceites" color="amber-darken-2" rounded="lg" class="pl-4" />
+            <v-list-item v-if="!ehContador" prepend-icon="mdi-account-box-outline" title="Meu RH"
+              to="/meu-rh" value="/meu-rh" color="amber-darken-2" rounded="lg" class="pl-4" />
             <v-list-item prepend-icon="mdi-medal-outline" title="Meu Desempenho"
               to="/desempenho/meu" value="/desempenho/meu" color="amber-darken-2" rounded="lg" class="pl-4" />
           </v-list-group>
@@ -428,6 +442,7 @@
         <AceiteEscalaDialog v-if="!ehContador" />
         <AtestadoPendenteDialog v-if="!ehContador" ref="atestadoDlg" />
         <ClimaPendenteDialog v-if="!ehContador" />
+        <ComunicadoPendenteDialog v-if="!ehContador" />
         <LembreteAbastecimento v-if="!ehContador" />
       </v-main>
     </template>
@@ -460,6 +475,7 @@ import { storeToRefs } from 'pinia'
 import { branding } from '@/branding'
 import AceiteEscalaDialog from '@/modules/equipe/AceiteEscalaDialog.vue'
 import AtestadoPendenteDialog from '@/modules/equipe/AtestadoPendenteDialog.vue'
+import ComunicadoPendenteDialog from '@/modules/equipe/ComunicadoPendenteDialog.vue'
 import ClimaPendenteDialog from '@/modules/equipe/ClimaPendenteDialog.vue'
 import LembreteAbastecimento from '@/modules/equipe/LembreteAbastecimento.vue'
 

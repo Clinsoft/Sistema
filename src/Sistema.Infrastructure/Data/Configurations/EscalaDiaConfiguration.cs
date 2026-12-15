@@ -302,3 +302,74 @@ public class PinPontoConfiguration : IEntityTypeConfiguration<PinPonto>
         b.HasIndex(x => new { x.EmpresaId, x.UsuarioId }).IsUnique(); b.Ignore(x => x.DomainEvents);
     }
 }
+
+public class FeriadoConfiguration : IEntityTypeConfiguration<Feriado>
+{
+    public void Configure(EntityTypeBuilder<Feriado> b)
+    {
+        b.ToTable("Feriados"); b.HasKey(x => x.Id); b.Property(x => x.Data).HasColumnType("date"); b.Property(x => x.Nome).HasMaxLength(120);
+        b.HasIndex(x => new { x.EmpresaId, x.Data }); b.Ignore(x => x.DomainEvents);
+    }
+}
+public class FeriadoTrabalhadoConfiguration : IEntityTypeConfiguration<FeriadoTrabalhado>
+{
+    public void Configure(EntityTypeBuilder<FeriadoTrabalhado> b)
+    {
+        b.ToTable("FeriadosTrabalhados"); b.HasKey(x => x.Id); b.Property(x => x.Data).HasColumnType("date"); b.Property(x => x.FolgaEm).HasColumnType("date");
+        b.Property(x => x.Compensacao).HasMaxLength(10); b.Property(x => x.Observacao).HasMaxLength(300); b.Property(x => x.DefinidoPor).HasMaxLength(120);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Data }).IsUnique(); b.Ignore(x => x.DomainEvents);
+    }
+}
+public class HoleriteConfiguration : IEntityTypeConfiguration<Holerite>
+{
+    public void Configure(EntityTypeBuilder<Holerite> b)
+    {
+        b.ToTable("Holerites"); b.HasKey(x => x.Id); b.Property(x => x.Tipo).HasMaxLength(30);
+        b.Property(x => x.Arquivo).HasMaxLength(120); b.Property(x => x.ArquivoNome).HasMaxLength(200); b.Property(x => x.ArquivoHash).HasMaxLength(100);
+        b.Property(x => x.CienteIp).HasMaxLength(60); b.HasIndex(x => new { x.EmpresaId, x.UsuarioId, x.Ano, x.Mes }); b.Ignore(x => x.DomainEvents);
+    }
+}
+public class ComunicadoConfiguration : IEntityTypeConfiguration<Comunicado>
+{
+    public void Configure(EntityTypeBuilder<Comunicado> b)
+    {
+        b.ToTable("Comunicados"); b.HasKey(x => x.Id); b.Property(x => x.Titulo).HasMaxLength(150); b.Property(x => x.CriadoPor).HasMaxLength(120);
+        b.HasIndex(x => x.EmpresaId); b.Ignore(x => x.DomainEvents);
+    }
+}
+public class ComunicadoCienciaConfiguration : IEntityTypeConfiguration<ComunicadoCiencia>
+{
+    public void Configure(EntityTypeBuilder<ComunicadoCiencia> b)
+    {
+        b.ToTable("ComunicadosCiencia"); b.HasKey(x => x.Id); b.Property(x => x.TextoHash).HasMaxLength(100); b.Property(x => x.Ip).HasMaxLength(60);
+        b.HasIndex(x => new { x.ComunicadoId, x.UsuarioId }).IsUnique(); b.Ignore(x => x.DomainEvents);
+    }
+}
+public class PedidoFeriasConfiguration : IEntityTypeConfiguration<PedidoFerias>
+{
+    public void Configure(EntityTypeBuilder<PedidoFerias> b)
+    {
+        b.ToTable("PedidosFerias"); b.HasKey(x => x.Id); b.Property(x => x.Inicio).HasColumnType("date");
+        b.Property(x => x.Observacao).HasMaxLength(500); b.Property(x => x.Status).HasMaxLength(20);
+        b.Property(x => x.RespondidoPor).HasMaxLength(120); b.Property(x => x.Resposta).HasMaxLength(500);
+        b.HasIndex(x => new { x.EmpresaId, x.Status }); b.Ignore(x => x.DomainEvents);
+    }
+}
+public class ChecklistDesligamentoConfiguration : IEntityTypeConfiguration<ChecklistDesligamento>
+{
+    public void Configure(EntityTypeBuilder<ChecklistDesligamento> b)
+    {
+        b.ToTable("ChecklistsDesligamento"); b.HasKey(x => x.Id); b.Property(x => x.DataSaida).HasColumnType("date"); b.Property(x => x.Motivo).HasMaxLength(40);
+        b.HasIndex(x => new { x.EmpresaId, x.UsuarioId }).IsUnique(); b.Ignore(x => x.DomainEvents);
+    }
+}
+public class AcidenteTrabalhoConfiguration : IEntityTypeConfiguration<AcidenteTrabalho>
+{
+    public void Configure(EntityTypeBuilder<AcidenteTrabalho> b)
+    {
+        b.ToTable("AcidentesTrabalho"); b.HasKey(x => x.Id); b.Property(x => x.Tipo).HasMaxLength(20); b.Property(x => x.Local).HasMaxLength(200);
+        b.Property(x => x.ParteCorpo).HasMaxLength(120); b.Property(x => x.Testemunhas).HasMaxLength(400); b.Property(x => x.CatNumero).HasMaxLength(40);
+        b.Property(x => x.Arquivo).HasMaxLength(120); b.Property(x => x.ArquivoNome).HasMaxLength(200);
+        b.HasIndex(x => x.EmpresaId); b.Ignore(x => x.DomainEvents);
+    }
+}

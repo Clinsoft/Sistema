@@ -260,6 +260,66 @@ public class RhController(SistemaDbContext db) : ControllerBase
                 "Anexe a via assinada pela colaboradora. Se ela se recusou a assinar, marque \"recusou assinar\" e colha a assinatura de 2 testemunhas.",
                 null, null, null));
 
+        // ── 13º salário: parcelas ainda não lançadas perto do prazo (30/11 e 20/12) ──
+        if (hoje.Month >= 11)
+        {
+            var desc = await db.LancamentosFinanceiros.AsNoTracking()
+                .Where(l => l.EmpresaId == empresaId && l.Descricao.StartsWith("13º salário") && l.Status != StatusLancamento.Cancelado && l.DataVencimento.Year == hoje.Year)
+                .Select(l => l.Descricao).ToListAsync(ct);
+            foreach (var (parc, prazo) in new[] { (1, new DateTime(hoje.Year, 11, 30)), (2, new DateTime(hoje.Year, 12, 20)) })
+            {
+                if (desc.Any(d => d.StartsWith($"13º salário {parc}ª")) || clt.Count == 0) continue;
+                var d = (prazo - hoje).Days;
+                if (d > 25) continue;
+                lista.Add(new("13", d < 0 ? "vencida" : "urgente", Guid.Empty, "13º salário", null,
+                    d < 0 ? $"13º — {parc}ª parcela ATRASADA (prazo {prazo:dd/MM})" : $"13º — pagar a {parc}ª parcela até {prazo:dd/MM}",
+                    "Confira os valores e lance em Contas a Pagar em RH → 13º salário. Atraso gera multa por empregada.", prazo.ToString("yyyy-MM-dd"), d, null));
+            }
+        }
+
+        // ── Pedidos de férias aguardando o gestor ──
+        var pedFer = await (from pf in db.PedidosFerias.AsNoTracking()
+                            join u in db.Usuarios.AsNoTracking() on pf.UsuarioId equals u.Id
+                            where pf.EmpresaId == empresaId && pf.Status == "Pendente"
+                            select new { pf.UsuarioId, u.Nome, u.LocalEstoqueId, pf.Inicio, pf.Dias }).ToListAsync(ct);
+        foreach (var pf in pedFer)
+            lista.Add(new("pedido-ferias", "urgente", pf.UsuarioId, pf.Nome, NomeLoja(pf.LocalEstoqueId),
+                $"Pediu férias: {pf.Dias} dias a partir de {pf.Inicio:dd/MM}", "Responda em RH → Holerites, Comunicados e Férias → Pedidos de férias.",
+                pf.Inicio.ToString("yyyy-MM-dd"), (pf.Inicio - hoje).Days, null));
+
+        // ── Feriado trabalhado sem compensação definida ──
+        foreach (var f in (await RhExtrasController.CalcularTrabalhados(db, empresaId, hoje.AddDays(-60), hoje.AddDays(-1), ct)).Where(f => f.Compensacao == null))
+            lista.Add(new("feriado", "atencao", f.UsuarioId, f.Nome, NomeLoja(f.LocalEstoqueId), $"Trabalhou no feriado {f.Data:dd/MM} ({f.Feriado})",
+                "Defina: pagar em dobro ou dar folga compensatória (de preferência na mesma semana). RH → Feriados.", null, null, null));
+
+        // ── Desligamento: checklist aberto ou desativada sem checklist ──
+        var cks = await (from c in db.ChecklistsDesligamento.AsNoTracking()
+                         join u in db.Usuarios.AsNoTracking() on c.UsuarioId equals u.Id
+                         where c.EmpresaId == empresaId && !c.Concluido
+                         select new { c.UsuarioId, u.Nome, u.LocalEstoqueId, c.DataSaida }).ToListAsync(ct);
+        foreach (var c in cks)
+            lista.Add(new("desligamento", "atencao", c.UsuarioId, c.Nome, NomeLoja(c.LocalEstoqueId), $"Checklist de desligamento incompleto (saída {c.DataSaida:dd/MM})",
+                "Termine os itens em RH → Desligamentos (uniforme, acessos, eSocial, guias…).", null, null, null));
+        var comCk = await db.ChecklistsDesligamento.AsNoTracking().Where(c => c.EmpresaId == empresaId).Select(c => c.UsuarioId).ToListAsync(ct);
+        foreach (var u in inativos.Where(x => !EhSocio(x.Cargo) && !comCk.Contains(x.Id)))
+            lista.Add(new("desligamento", "atencao", u.Id, u.Nome, NomeLoja(u.LocalEstoqueId), "Desligamento sem checklist",
+                "Abra o checklist em RH → Desligamentos para não esquecer devolução de uniforme, acessos e guias.", null, null, null));
+
+        // ── Acidente de trabalho sem CAT (prazo: 1º dia útil seguinte; óbito: imediato) ──
+        var acs = await (from a in db.AcidentesTrabalho.AsNoTracking()
+                         join u in db.Usuarios.AsNoTracking() on a.UsuarioId equals u.Id
+                         where a.EmpresaId == empresaId && a.CatNumero == null
+                         select new { a.UsuarioId, u.Nome, u.LocalEstoqueId, a.DataHora, a.Obito }).ToListAsync(ct);
+        foreach (var a in acs)
+        {
+            var prazo = a.Obito ? a.DataHora.Date : RhUtil.ProximoDiaUtil(a.DataHora);
+            var d = (prazo - hoje).Days;
+            lista.Add(new("cat", d < 0 ? "vencida" : "urgente", a.UsuarioId, a.Nome, NomeLoja(a.LocalEstoqueId),
+                d < 0 ? $"CAT ATRASADA — acidente de {a.DataHora:dd/MM}" : $"Emitir CAT até {prazo:dd/MM}",
+                "A CAT é enviada pelo eSocial (S-2210) — peça ao contador e registre o número em RH → Acidentes de trabalho. Atraso gera multa.",
+                prazo.ToString("yyyy-MM-dd"), d, null));
+        }
+
         var ordem = new Dictionary<string, int> { ["vencida"] = 0, ["urgente"] = 1, ["atencao"] = 2, ["info"] = 3 };
         return lista.OrderBy(p => ordem.GetValueOrDefault(p.Nivel, 4)).ThenBy(p => p.DiasRestantes ?? 9999).ToList();
     }

@@ -166,6 +166,17 @@
             </template>
             <template v-else>Recebemos suas informações! Agora é com a empresa — você será avisada sobre o próximo passo.</template>
           </v-alert>
+          <v-card v-if="p.etapa === 'ExameAdmissional' && p.exameData" variant="outlined" class="mt-3 pa-3">
+            <div class="font-weight-bold mb-1"><v-icon icon="mdi-stethoscope" color="green" /> Já fez o exame?</div>
+            <div class="text-body-2 mb-2">Tire uma foto bem nítida do <b>ASO</b> (o atestado que a clínica entrega) ou envie o PDF.</div>
+            <v-alert v-if="p.aso" type="success" variant="tonal" density="compact" class="mb-2">
+              ASO enviado ({{ p.aso.nomeOriginal }}). A empresa vai conferir — se quiser, pode trocar o arquivo.
+            </v-alert>
+            <input ref="inputAso" type="file" accept="image/*,.pdf" hidden @change="enviarAso" />
+            <v-btn color="green" variant="flat" block prepend-icon="mdi-camera" :loading="enviandoAso" @click="inputAso?.click()">
+              {{ p.aso ? 'Trocar o ASO' : 'Enviar o ASO' }}
+            </v-btn>
+          </v-card>
           <div v-if="p.termosAceitosEm" class="text-center mt-3">
             <v-btn variant="tonal" color="green" prepend-icon="mdi-file-document-outline" :href="`/api/admissao-publica/${token}/contrato`" target="_blank">Ver meu contrato</v-btn>
           </div>
@@ -241,6 +252,19 @@ async function enviarArquivo(ev: Event) {
     await api.post(`/admissao-publica/${token}/documentos`, fd, { timeout: 120000 })
     await carregar()
   } catch { /* erro já avisado */ } finally { enviando.value = '' }
+}
+const inputAso = ref<HTMLInputElement | null>(null)
+const enviandoAso = ref(false)
+async function enviarAso(ev: Event) {
+  const el = ev.target as HTMLInputElement
+  const arq = el.files?.[0]; el.value = ''
+  if (!arq) return
+  enviandoAso.value = true
+  try {
+    const fd = new FormData(); fd.append('arquivo', arq)
+    await api.post(`/admissao-publica/${token}/aso`, fd, { timeout: 120000 })
+    await carregar()
+  } catch { /* erro já avisado */ } finally { enviandoAso.value = false }
 }
 async function apagarDoc(id: string) {
   await api.delete(`/admissao-publica/${token}/documentos/${id}`); await carregar()

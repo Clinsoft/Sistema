@@ -11,6 +11,7 @@
     <v-tabs v-model="aba" color="primary" class="mb-4">
       <v-tab value="mes" prepend-icon="mdi-calendar-month">Mês</v-tab>
       <v-tab value="ajustes" prepend-icon="mdi-pencil-clock">Ajustes <v-badge v-if="pendGestor" :content="pendGestor" color="error" inline /></v-tab>
+      <v-tab value="folha" prepend-icon="mdi-calculator-variant">Resumo p/ folha</v-tab>
       <v-tab value="config" prepend-icon="mdi-cog">Terminais e PIN</v-tab>
     </v-tabs>
 
@@ -86,6 +87,8 @@
     </v-card>
 
     <!-- ═══ CONFIG ═══ -->
+    <PontoFolhaResumo v-if="aba === 'folha'" />
+
     <template v-if="aba === 'config'">
       <v-card variant="outlined" class="pa-4 mb-4">
         <div class="text-subtitle-1 font-weight-bold mb-1">Este computador</div>
@@ -164,6 +167,7 @@
 </template>
 
 <script setup lang="ts">
+import PontoFolhaResumo from './PontoFolhaResumo.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'

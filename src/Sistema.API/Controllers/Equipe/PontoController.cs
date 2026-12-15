@@ -466,6 +466,59 @@ public partial class PontoController(SistemaDbContext db, IWebHostEnvironment en
             em = ParaBr(ac.CriadoEm).ToString("dd/MM/yyyy HH:mm") } });
     }
 
+    /// <summary>
+    /// Resumo do mês para a folha: horas extras, atrasos/saídas antes, faltas, atestados, dias sem marcação e feriados
+    /// trabalhados. Tolerância do art. 58 §1º CLT: diferença de até 10 min no dia não conta.
+    /// </summary>
+    [HttpGet("folha")]
+    public async Task<IActionResult> ResumoFolha([FromQuery] Guid empresaId, [FromQuery] int ano, [FromQuery] int mes, [FromQuery] Guid? localEstoqueId, CancellationToken ct)
+    {
+        if (!Gestor) return Forbid();
+        var ini = new DateTime(ano, mes, 1); var fim = ini.AddMonths(1);
+        var lojas = await db.LocaisEstoque.AsNoTracking().Where(l => l.EmpresaId == empresaId).ToDictionaryAsync(l => l.Id, l => l.Nome, ct);
+        var comMovimento = await db.EscalasDia.AsNoTracking().Where(e => e.EmpresaId == empresaId && e.Data >= ini && e.Data < fim).Select(e => e.UsuarioId)
+            .Union(db.MarcacoesPonto.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.Data >= ini && m.Data < fim).Select(m => m.UsuarioId))
+            .Distinct().ToListAsync(ct);
+        var pessoas = (await db.Usuarios.AsNoTracking().Where(u => comMovimento.Contains(u.Id) && u.Salario > 0)
+                .Select(u => new { u.Id, u.Nome, u.Cargo, u.Cpf, u.LocalEstoqueId, u.Salario }).ToListAsync(ct))
+            .Where(u => !RhController.EhSocio(u.Cargo) && (localEstoqueId == null || u.LocalEstoqueId == localEstoqueId)).OrderBy(u => u.Nome).ToList();
+        var feriados = await RhExtrasController.CalcularTrabalhados(db, empresaId, ini, fim.AddDays(-1), ct);
+        var esc = await db.EscalasDia.AsNoTracking().Where(e => e.EmpresaId == empresaId && e.Data >= ini && e.Data < fim)
+            .Select(e => new { e.UsuarioId, e.Tipo }).ToListAsync(ct);
+        var linhas = new List<object>();
+        var csv = new StringBuilder("Nome;CPF;Loja;Trabalhado;Previsto;Extras;Atrasos/saidas;Saldo;Faltas;Atestados;Dias sem marcacao;Feriados em dobro;Feriados c/ folga;Feriados sem definicao\n");
+        foreach (var p in pessoas)
+        {
+            var e = await MontarEspelho(empresaId, p.Id, ano, mes, ct);
+            int extras = 0, atrasos = 0, semMarc = 0, impares = 0;
+            foreach (var d in e.Dias)
+            {
+                if (d.Obs.Contains("sem marcação")) { semMarc++; continue; }
+                if (d.Obs.Contains("marcação ímpar")) impares++;
+                if (d.Previsto == 0 && d.Trabalhado == 0) continue;
+                var dif = d.Trabalhado - d.Previsto;
+                if (Math.Abs(dif) <= 10) continue;
+                if (dif > 0) extras += dif; else atrasos += -dif;
+            }
+            var fer = feriados.Where(f => f.UsuarioId == p.Id).ToList();
+            var faltas = esc.Count(x => x.UsuarioId == p.Id && x.Tipo == "Falta");
+            var atest = esc.Count(x => x.UsuarioId == p.Id && x.Tipo == "Atestado");
+            var loja = p.LocalEstoqueId is Guid g && lojas.TryGetValue(g, out var n) ? n : "";
+            var ferDobra = fer.Count(f => f.Compensacao == "Dobra"); var ferFolga = fer.Count(f => f.Compensacao == "Folga"); var ferSem = fer.Count(f => f.Compensacao == null);
+            linhas.Add(new
+            {
+                usuarioId = p.Id, nome = p.Nome, loja, trabalhado = e.TotalTrabalhado, previsto = e.TotalPrevisto, extras, atrasos, saldo = extras - atrasos,
+                faltas, atestados = atest, semMarcacao = semMarc, impares,
+                feriados = fer.Select(f => new { data = f.Data.ToString("yyyy-MM-dd"), f.Feriado, f.Compensacao, folgaEm = f.FolgaEm?.ToString("yyyy-MM-dd") }),
+                feriadosDobra = ferDobra, feriadosFolga = ferFolga, feriadosSemDefinicao = ferSem,
+                valorHora = p.Salario is decimal sal ? Math.Round(sal / 220m, 2) : 0,
+            });
+            static string H(int m) => $"{(m < 0 ? "-" : "")}{Math.Abs(m) / 60}:{Math.Abs(m) % 60:00}";
+            csv.Append($"{p.Nome};{p.Cpf};{loja};{H(e.TotalTrabalhado)};{H(e.TotalPrevisto)};{H(extras)};{H(atrasos)};{H(extras - atrasos)};{faltas};{atest};{semMarc};{ferDobra};{ferFolga};{ferSem}\n");
+        }
+        return Ok(new { linhas, csv = csv.ToString() });
+    }
+
     /// <summary>Confere a corrente de hashes: prova que nenhuma marcação foi alterada ou apagada.</summary>
     [HttpGet("verificar")]
     public async Task<IActionResult> Verificar([FromQuery] Guid empresaId, CancellationToken ct)

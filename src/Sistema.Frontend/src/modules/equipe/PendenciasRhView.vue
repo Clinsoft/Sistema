@@ -42,6 +42,11 @@
         <v-btn v-else-if="p.tipo === 'avaliacao'" size="small" color="primary" variant="flat" :to="`/equipe/avaliacoes?u=${p.usuarioId}&ref=${p.extra?.referencia}`">Avaliar</v-btn>
         <v-btn v-else-if="['documento','regulamento'].includes(p.tipo)" size="small" variant="tonal" to="/equipe/documentos">Documentos</v-btn>
         <v-btn v-else-if="p.tipo === 'advertencia'" size="small" variant="tonal" to="/equipe/advertencias">Advertências</v-btn>
+        <v-btn v-else-if="p.tipo === '13'" size="small" variant="tonal" to="/equipe/13-salario">13º salário</v-btn>
+        <v-btn v-else-if="p.tipo === 'pedido-ferias'" size="small" variant="tonal" to="/equipe/comunicacao?aba=ferias">Responder</v-btn>
+        <v-btn v-else-if="p.tipo === 'feriado'" size="small" variant="tonal" to="/equipe/feriados">Feriados</v-btn>
+        <v-btn v-else-if="p.tipo === 'desligamento'" size="small" variant="tonal" to="/equipe/desligamentos">Checklist</v-btn>
+        <v-btn v-else-if="p.tipo === 'cat'" size="small" variant="tonal" to="/equipe/acidentes">CAT</v-btn>
         <v-btn v-else-if="p.tipo === 'cadastro'" size="small" variant="tonal" to="/cadastros/colaboradores">Abrir cadastro</v-btn>
       </div>
       <div class="text-body-2 mt-1 text-medium-emphasis">{{ p.detalhe }}</div>
@@ -133,7 +138,7 @@ const cards = [
 ]
 const corNivel = (n: string) => n === 'vencida' ? 'error' : n === 'urgente' ? 'orange-darken-2' : n === 'info' ? 'teal' : 'blue-grey'
 const corBorda = (n: string) => n === 'vencida' ? '#c62828' : n === 'urgente' ? '#ef6c00' : n === 'info' ? '#00897b' : '#78909c'
-const icone = (t: string) => ({ ferias: 'mdi-beach', experiencia: 'mdi-account-clock-outline', rescisao: 'mdi-account-remove-outline', cadastro: 'mdi-card-account-details-outline', advertencia: 'mdi-alert-octagon-outline', aso: 'mdi-stethoscope', ponto: 'mdi-clock-alert-outline', avaliacao: 'mdi-clipboard-check-outline', documento: 'mdi-file-certificate-outline', regulamento: 'mdi-book-open-variant', treinamento: 'mdi-school-outline', aniversario: 'mdi-cake-variant-outline', 'tempo-casa': 'mdi-party-popper' } as Record<string, string>)[t] ?? 'mdi-alert'
+const icone = (t: string) => ({ ferias: 'mdi-beach', experiencia: 'mdi-account-clock-outline', rescisao: 'mdi-account-remove-outline', cadastro: 'mdi-card-account-details-outline', advertencia: 'mdi-alert-octagon-outline', aso: 'mdi-stethoscope', ponto: 'mdi-clock-alert-outline', avaliacao: 'mdi-clipboard-check-outline', documento: 'mdi-file-certificate-outline', regulamento: 'mdi-book-open-variant', treinamento: 'mdi-school-outline', aniversario: 'mdi-cake-variant-outline', 'tempo-casa': 'mdi-party-popper', '13': 'mdi-gift-outline', 'pedido-ferias': 'mdi-beach', feriado: 'mdi-calendar-star', desligamento: 'mdi-exit-run', cat: 'mdi-hospital-box-outline' } as Record<string, string>)[t] ?? 'mdi-alert'
 
 async function carregar() {
   carregando.value = true

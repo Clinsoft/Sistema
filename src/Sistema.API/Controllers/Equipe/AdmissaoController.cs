@@ -368,6 +368,8 @@ public class AdmissaoPublicaController(SistemaDbContext db, IWebHostEnvironment 
         {
             p.Nome, p.Cpf, p.Celular, p.Email, p.Cargo, p.DataAdmissao, p.DataLimite, p.Etapa, p.AguardandoQuem,
             p.DadosJson, p.DadosEnviadosEm, p.ExameData, p.ExameLocal, p.TermosAceitosEm, p.Motivo, empresa, loja,
+            aso = await db.AdmissoesDocumento.AsNoTracking().Where(d => d.ProcessoId == p.Id && d.Tipo == AsoTipo)
+                .OrderByDescending(d => d.CriadoEm).Select(d => new { d.Id, d.NomeOriginal, d.CriadoEm }).FirstOrDefaultAsync(ct),
             documentos = docs, tiposDocumento = AdmissaoTextos.TiposDocumento.Where(t => t != "ASO (exame admissional)"),
             obrigatorios = AdmissaoTextos.Obrigatorios,
             documentosContrato = p.Etapa == AdmissaoProcesso.EtTermos
@@ -412,6 +414,26 @@ public class AdmissaoPublicaController(SistemaDbContext db, IWebHostEnvironment 
         if (doc is null) return BadRequest(new { mensagem = erro });
         db.AdmissoesDocumento.Add(doc);
         await db.SaveChangesAsync(ct);
+        return Ok(new { doc.Id });
+    }
+
+    private const string AsoTipo = "ASO (exame admissional)";
+
+    /// <summary>O candidato envia a foto/PDF do ASO depois de fazer o exame (etapa Exame Admissional). Substitui o anterior dele.</summary>
+    [HttpPost("aso")]
+    [RequestSizeLimit(13_000_000)]
+    public async Task<IActionResult> EnviarAso(string token, [FromForm] IFormFile? arquivo, CancellationToken ct)
+    {
+        var p = await Processo(token, ct);
+        if (p is null) return NotFound();
+        if (p.Etapa != AdmissaoProcesso.EtExame) return BadRequest(new { mensagem = "O ASO só pode ser enviado na etapa do exame admissional." });
+        var (doc, erro) = await AdmissaoTextos.Salvar(env, p.Id, AsoTipo, arquivo, "Candidato", ct);
+        if (doc is null) return BadRequest(new { mensagem = erro });
+        var antigos = await db.AdmissoesDocumento.Where(d => d.ProcessoId == p.Id && d.Tipo == AsoTipo && d.EnviadoPor == "Candidato").ToListAsync(ct);
+        db.AdmissoesDocumento.RemoveRange(antigos);
+        db.AdmissoesDocumento.Add(doc);
+        await db.SaveChangesAsync(ct);
+        foreach (var a in antigos) AdmissaoTextos.Apagar(env, a.Arquivo);
         return Ok(new { doc.Id });
     }
 

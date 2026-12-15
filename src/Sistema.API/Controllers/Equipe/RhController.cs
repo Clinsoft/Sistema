@@ -264,11 +264,14 @@ public class RhController(SistemaDbContext db) : ControllerBase
         if (hoje.Month >= 11)
         {
             var desc = await db.LancamentosFinanceiros.AsNoTracking()
-                .Where(l => l.EmpresaId == empresaId && l.Descricao.StartsWith("13º salário") && l.Status != StatusLancamento.Cancelado && l.DataVencimento.Year == hoje.Year)
+                .Where(l => l.EmpresaId == empresaId && (l.Descricao.StartsWith("13º salário") || l.Descricao.Contains("13º SAL")) && l.Status != StatusLancamento.Cancelado && l.DataVencimento.Year == hoje.Year)
                 .Select(l => l.Descricao).ToListAsync(ct);
+            var desc2 = desc.Select(d => d.ToUpperInvariant()).ToList();
             foreach (var (parc, prazo) in new[] { (1, new DateTime(hoje.Year, 11, 30)), (2, new DateTime(hoje.Year, 12, 20)) })
             {
-                if (desc.Any(d => d.StartsWith($"13º salário {parc}ª")) || clt.Count == 0) continue;
+                if (clt.Count == 0) continue;
+                if (parc == 1 && (hoje > prazo || desc2.Any(d => d.Contains("ADIANT") || d.Contains("1ª")))) continue;   // passou: vai tudo na 2ª
+                if (parc == 2 && desc2.Any(d => d.Contains("2ª"))) continue;
                 var d = (prazo - hoje).Days;
                 if (d > 25) continue;
                 lista.Add(new("13", d < 0 ? "vencida" : "urgente", Guid.Empty, "13º salário", null,

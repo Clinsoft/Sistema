@@ -96,9 +96,14 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
     {
         var lojas = await Lojas(empresaId, ct);
         var lista = new List<Linha13>();
-        var lanc = await db.LancamentosFinanceiros.AsNoTracking()
-            .Where(l => l.EmpresaId == empresaId && l.Descricao.StartsWith(Desc13) && l.Status != StatusLancamento.Cancelado && l.DataVencimento.Year == ano)
-            .Select(l => new { l.Descricao, l.ColaboradorId }).ToListAsync(ct);
+        // Lançamentos de 13º já existentes por colaboradora (inclui os feitos à mão, ex.: "13º SALÁRIO ADIANTADO")
+        var lanc = (await db.LancamentosFinanceiros.AsNoTracking()
+            .Where(l => l.EmpresaId == empresaId && l.ColaboradorId != null && l.Descricao.Contains("13") && l.Status != StatusLancamento.Cancelado && l.DataVencimento.Year == ano)
+            .Select(l => new { l.Descricao, l.ColaboradorId, l.ValorOriginal }).ToListAsync(ct))
+            .Select(l => new { l.ColaboradorId, l.ValorOriginal, D = l.Descricao.ToUpperInvariant() })
+            .Where(l => l.D.Contains("13º") || l.D.Contains("13O") || l.D.Contains("DÉCIMO") || l.D.Contains("DECIMO"))
+            .Select(l => new { l.ColaboradorId, l.ValorOriginal, Parc = l.D.Contains("2ª") || l.D.Contains("2A PARC") ? 2 : 1 }).ToList();
+        var passou1 = RhUtil.HojeBr > new DateTime(ano, 11, 30);
         foreach (var c in await Clt(empresaId, true, ct))
         {
             if (c.Adm is null || c.Adm.Value.Year > ano) continue;
@@ -106,20 +111,23 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
             var avos = RhUtil.AvosCivis(ini, new DateTime(ano, 12, 31));
             if (avos == 0) continue;
             var bruto = RhUtil.R(c.Salario / 12m * avos);
-            var p1 = RhUtil.R(bruto / 2m);
             var inss = FolhaPagamentoJob.InssEmpregado(bruto);
-            var p2 = RhUtil.R(bruto - inss - p1);
+            var pagos1 = lanc.Where(l => l.ColaboradorId == c.Id && l.Parc == 1).ToList();
+            var lancada1 = pagos1.Count > 0;
+            // 1ª parcela: o valor realmente lançado/pago; se não houve e o prazo (30/11) passou, tudo vai na 2ª
+            var p1 = lancada1 ? pagos1.Sum(l => l.ValorOriginal) : passou1 ? 0 : RhUtil.R(bruto / 2m);
+            var p2 = Math.Max(0, RhUtil.R(bruto - inss - p1));
             var fgts = RhUtil.R(bruto * 0.08m);
             lista.Add(new(c.Id, c.Nome, c.Loja, c.Loja is Guid g && lojas.TryGetValue(g, out var n) ? n : "Sem loja",
-                c.Salario, avos, bruto, p1, inss, p2, fgts,
-                lanc.Any(l => l.ColaboradorId == c.Id && l.Descricao.StartsWith($"{Desc13} 1ª")),
-                lanc.Any(l => l.ColaboradorId == c.Id && l.Descricao.StartsWith($"{Desc13} 2ª"))));
+                c.Salario, avos, bruto, p1, inss, p2, fgts, lancada1 || passou1,
+                lanc.Any(l => l.ColaboradorId == c.Id && l.Parc == 2),
+                lancada1 ? "1ª já lançada/paga" : passou1 ? "sem 1ª parcela — vai inteira na 2ª" : null));
         }
         return (lista, ano);
     }
 
     public record Linha13(Guid UsuarioId, string Nome, Guid? LocalEstoqueId, string Loja, decimal Salario, int Avos, decimal Bruto,
-        decimal Parcela1, decimal Inss, decimal Parcela2, decimal Fgts, bool Lancada1, bool Lancada2);
+        decimal Parcela1, decimal Inss, decimal Parcela2, decimal Fgts, bool Lancada1, bool Lancada2, string? Obs);
 
     [HttpGet("13")]
     public async Task<IActionResult> DecimoTerceiro([FromQuery] Guid empresaId, [FromQuery] int ano, CancellationToken ct)
@@ -183,8 +191,16 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
                 }
             }
         }
+        // A 2ª parcela substitui a provisão mensal de 13º (gerada pelo "Prever folha") ainda em aberto — evita contar em dobro
+        var canceladas = 0;
+        if (r.Parcela == 2)
+        {
+            var prov = await db.LancamentosFinanceiros.Where(l => l.EmpresaId == r.EmpresaId && l.Descricao.StartsWith("Provisão 13º salário")
+                && l.Status == StatusLancamento.EmAberto && l.DataVencimento.Year == ano).ToListAsync(ct);
+            foreach (var pv in prov) { pv.Cancelar(); canceladas++; }
+        }
         await db.SaveChangesAsync(ct);
-        return Ok(new { contas = n });
+        return Ok(new { contas = n, provisoesCanceladas = canceladas });
     }
 
     // ═══════════════ 6) Feriados ═══════════════

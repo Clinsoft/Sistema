@@ -10,7 +10,8 @@
     </div>
 
     <v-alert type="warning" variant="tonal" density="compact" class="mb-3 text-body-2">
-      Previsão para o caixa — <b>não substitui o cálculo do contador</b>. Não inclui médias de horas extras/comissões nem faltas injustificadas
+      Previsão para o caixa — <b>não substitui o cálculo do contador</b>. A 1ª parcela mostra o que já foi lançado/pago (inclusive lançado à mão);
+      ao lançar a 2ª, as provisões mensais de 13º ainda em aberto são canceladas para não contar em dobro. Não inclui médias de horas extras/comissões nem faltas injustificadas
       (mês com mais de 15 faltas perde o avo). Avos: mês com 15 dias ou mais trabalhados conta 1/12.
     </v-alert>
 
@@ -49,10 +50,10 @@
       <v-card-title class="text-subtitle-1">Por colaboradora</v-card-title>
       <v-progress-linear v-if="carregando" indeterminate />
       <v-table density="compact">
-        <thead><tr><th>Colaboradora</th><th>Loja</th><th class="text-right">Salário</th><th class="text-center">Avos</th><th class="text-right">Bruto</th><th class="text-right">1ª parcela</th><th class="text-right">INSS</th><th class="text-right">2ª parcela</th><th class="text-right">FGTS</th><th>Lançado</th></tr></thead>
+        <thead><tr><th>Colaboradora</th><th>Loja</th><th class="text-right">Salário</th><th class="text-center">Avos</th><th class="text-right">Bruto</th><th class="text-right">1ª parcela (paga)</th><th class="text-right">INSS</th><th class="text-right">2ª parcela (a pagar)</th><th class="text-right">FGTS</th><th>Lançado</th></tr></thead>
         <tbody>
           <tr v-for="l in dados?.linhas ?? []" :key="l.usuarioId">
-            <td>{{ l.nome }}</td><td>{{ l.loja }}</td><td class="text-right">{{ brl(l.salario) }}</td><td class="text-center">{{ l.avos }}/12</td>
+            <td>{{ l.nome }}<div v-if="l.obs" class="text-caption text-medium-emphasis">{{ l.obs }}</div></td><td>{{ l.loja }}</td><td class="text-right">{{ brl(l.salario) }}</td><td class="text-center">{{ l.avos }}/12</td>
             <td class="text-right">{{ brl(l.bruto) }}</td><td class="text-right">{{ brl(l.parcela1) }}</td><td class="text-right text-error">{{ brl(l.inss) }}</td>
             <td class="text-right font-weight-bold">{{ brl(l.parcela2) }}</td><td class="text-right">{{ brl(l.fgts) }}</td>
             <td>
@@ -94,7 +95,7 @@ async function lancar(parcela: number) {
   lancando.value = parcela
   try {
     const r = (await api.post('/rh-extra/13/lancar', { empresaId: auth.empresaId, ano: ano.value, parcela })).data
-    notif.ok(`${r.contas} conta(s) lançada(s) em Contas a Pagar.`)
+    notif.ok(`${r.contas} conta(s) lançada(s) em Contas a Pagar.` + (r.provisoesCanceladas ? ` ${r.provisoesCanceladas} provisão(ões) de 13º em aberto cancelada(s) — substituídas pelo valor real.` : ''))
     await carregar()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao lançar.') }
   finally { lancando.value = 0 }

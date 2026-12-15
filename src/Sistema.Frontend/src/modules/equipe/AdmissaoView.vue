@@ -77,7 +77,7 @@
           <div v-if="aberto" class="d-flex flex-wrap ga-2 mb-3 align-center">
             <v-btn size="small" color="green" variant="tonal" prepend-icon="mdi-whatsapp" :loading="enviandoZap" @click="enviarZap">Enviar link pelo WhatsApp</v-btn>
             <v-btn size="small" color="teal" variant="tonal" prepend-icon="mdi-cellphone-message" @click="enviarMeuZap">Enviar pelo meu WhatsApp</v-btn>
-            <v-btn size="small" variant="tonal" prepend-icon="mdi-content-copy" @click="copiar">Copiar link</v-btn>
+            <v-btn size="small" variant="tonal" prepend-icon="mdi-content-copy" @click="copiar">Copiar mensagem com link</v-btn>
             <v-btn size="small" variant="text" prepend-icon="mdi-pencil" @click="editar">Editar vaga</v-btn>
             <span v-if="det.processo.conviteEnviadoEm" class="text-caption text-medium-emphasis">Link enviado em {{ dataHora(det.processo.conviteEnviadoEm) }}</span>
           </div>
@@ -320,18 +320,23 @@ async function salvarNova() {
 
 const linkDe = () => `${window.location.origin}/#/admissao/${det.value.processo.token}`
 // Abre o WhatsApp (web/celular) do próprio gestor com a mensagem pronta — para quando o envio pelo sistema não chega.
-function enviarMeuZap() {
+function mensagemConvite() {
   const p = det.value.processo
   const nome = (p.nome ?? '').split(' ')[0]
-  const msg = p.etapa === 'ExameAdmissional'
+  return p.etapa === 'ExameAdmissional'
     ? `Olá, ${nome}! Depois de fazer o exame admissional, envie a foto do ASO (o atestado que a clínica entrega) por este link: ${linkDe()}`
     : `Olá, ${nome}! Segue o link para preencher seus dados e enviar os documentos da sua admissão na EcoGranel: ${linkDe()}`
+}
+function enviarMeuZap() {
+  const p = det.value.processo
+  const msg = mensagemConvite()
   let fone = String(p.celular ?? '').replace(/\D/g, '')
   if (fone && !fone.startsWith('55')) fone = '55' + fone
   window.open(`https://wa.me/${fone}?text=${encodeURIComponent(msg)}`, '_blank')
 }
 async function copiar() {
-  try { await navigator.clipboard.writeText(linkDe()); notif.ok('Link copiado.') } catch { prompt('Copie o link:', linkDe()) }
+  const msg = mensagemConvite()
+  try { await navigator.clipboard.writeText(msg); notif.ok('Mensagem com o link copiada — é só colar na conversa.') } catch { prompt('Copie a mensagem:', msg) }
 }
 async function enviarZap() {
   enviandoZap.value = true

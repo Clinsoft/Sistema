@@ -70,5 +70,11 @@ async function enviar() {
   finally { enviando.value = false }
 }
 onMounted(carregar)
-defineExpose({ carregar })
+// Reabre o aviso mesmo após "Enviar depois" (botão do sininho/menu)
+async function reabrir() {
+  adiados.value = []
+  try { sessionStorage.removeItem('atestadoAdiado') } catch { /* sem storage */ }
+  await carregar()
+}
+defineExpose({ carregar, reabrir, pendentes })
 </script>

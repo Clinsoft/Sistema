@@ -243,6 +243,8 @@
               to="/configuracoes/filiais" color="primary" rounded="lg" />
             <v-list-item v-if="ehAdmin" prepend-icon="mdi-heart-pulse" title="Saúde dos Jobs"
               to="/configuracoes/saude-jobs" color="primary" rounded="lg" />
+            <v-list-item v-if="atestadosPend.length" prepend-icon="mdi-medical-bag" title="Enviar atestado"
+              base-color="amber-darken-3" rounded="lg" @click="atestadoDlg?.reabrir()" />
             <v-list-item prepend-icon="mdi-logout" title="Sair"
               @click="auth.sair()" color="error" rounded="lg" />
           </v-list>
@@ -346,11 +348,11 @@
             </template>
             <v-list min-width="320" max-width="380" density="compact">
               <v-list-subheader>Notificações</v-list-subheader>
-              <v-list-item v-if="!notificacoes.length" class="text-medium-emphasis">
+              <v-list-item v-if="!notifLista.length" class="text-medium-emphasis">
                 <v-list-item-title class="text-body-2">Tudo em dia 🎉</v-list-item-title>
                 <v-list-item-subtitle class="text-caption">Nenhum alerta no momento.</v-list-item-subtitle>
               </v-list-item>
-              <v-list-item v-for="n in notificacoes" :key="n.tipo" @click="abrirNotificacao(n)">
+              <v-list-item v-for="n in notifLista" :key="n.tipo" @click="abrirNotificacao(n)">
                 <template #prepend>
                   <v-icon :icon="n.icone" :color="n.cor" class="mr-2" />
                 </template>
@@ -366,8 +368,8 @@
                   </v-chip>
                 </div>
               </v-list-item>
-              <v-divider v-if="notificacoes.length" />
-              <v-list-item v-if="notificacoes.length" class="text-caption text-center text-medium-emphasis"
+              <v-divider v-if="notifLista.length" />
+              <v-list-item v-if="notifLista.length" class="text-caption text-center text-medium-emphasis"
                 @click="carregarNotificacoes()">
                 <v-list-item-title class="text-caption">Atualizar</v-list-item-title>
               </v-list-item>
@@ -401,7 +403,7 @@
           </router-view>
         </v-container>
         <AceiteEscalaDialog v-if="!ehContador" />
-        <AtestadoPendenteDialog v-if="!ehContador" />
+        <AtestadoPendenteDialog v-if="!ehContador" ref="atestadoDlg" />
         <ClimaPendenteDialog v-if="!ehContador" />
         <LembreteAbastecimento v-if="!ehContador" />
       </v-main>
@@ -472,7 +474,18 @@ const ehAdmin = computed(() => auth.usuario?.role === 'Administrador')
 
 // ── Sininho de notificações ──────────────────────────────────────
 const notificacoes = ref<any[]>([])
-const totalNotif = computed(() => notificacoes.value.reduce((s, n) => s + (n.quantidade ?? 0), 0))
+const atestadoDlg = ref<any>(null)
+const atestadosPend = computed<any[]>(() => atestadoDlg.value?.pendentes ?? [])
+const fmtDM = (s: string) => s.split('-').reverse().slice(0, 2).join('/')
+// Atestado pendente da própria colaboradora entra no topo do sininho
+const notifLista = computed<any[]>(() => {
+  const a = atestadosPend.value
+  if (!a.length) return notificacoes.value
+  return [{ tipo: 'atestado', titulo: 'Enviar atestado', quantidade: a.length, icone: 'mdi-medical-bag', cor: 'amber-darken-3',
+    texto: a.map(p => `Dia ${fmtDM(p.data)} — prazo ${new Date(p.prazo).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`).join(' · ') },
+    ...notificacoes.value]
+})
+const totalNotif = computed(() => notifLista.value.reduce((s, n) => s + (n.quantidade ?? 0), 0))
 async function carregarNotificacoes() {
   if (!auth.logado || !auth.empresaId) return
   try {
@@ -480,7 +493,7 @@ async function carregarNotificacoes() {
     notificacoes.value = data.itens ?? []
   } catch { notificacoes.value = [] }
 }
-function abrirNotificacao(n: any) { if (n?.rota) router.push(n.rota) }
+function abrirNotificacao(n: any) { if (n?.tipo === 'atestado') { atestadoDlg.value?.reabrir(); return } if (n?.rota) router.push(n.rota) }
 
 // Pendência de balança: produtos de peso com troca de preço ou recém-criados
 // precisam ter o arquivo reexportado para a balança. Só avisa (não trava).

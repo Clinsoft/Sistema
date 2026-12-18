@@ -67,7 +67,7 @@
         <v-card-title class="d-flex align-center">
           <div>
             <div>{{ det.processo.nome }}</div>
-            <div class="text-caption">#{{ det.processo.codigo }} · {{ det.processo.cargo }} · {{ status(det.processo).t }}</div>
+            <div class="text-caption">#{{ det.processo.codigo }} · {{ det.processo.cargo }} · {{ status(procDet).t }}</div>
           </div>
           <v-spacer /><v-btn icon="mdi-close" variant="text" :loading="salvandoDet" @click="fechar" />
         </v-card-title>
@@ -84,6 +84,26 @@
           <div v-if="aberto" class="text-caption text-medium-emphasis mb-3" style="word-break: break-all">Link da candidata: <a :href="linkDe()" target="_blank">{{ linkDe() }}</a></div>
           <v-alert v-if="det.processo.motivo && det.processo.etapa !== 'Concluido'" density="compact" variant="tonal"
             :type="det.processo.etapa === 'Cancelado' ? 'error' : 'warning'" class="mb-3">{{ det.processo.motivo }}</v-alert>
+
+          <v-alert v-if="det.processo.etapa === 'ExameAdmissional'" variant="tonal" class="mb-3" :type="asoDoc || det.processo.exameApto === true ? 'success' : 'info'">
+            <template v-if="det.processo.exameApto === true">Resultado <b>Apto</b>. Clique em <b>Apto → Termos</b>, no rodapé, para liberar o contrato no link.</template>
+            <template v-else-if="det.processo.exameApto === false">Resultado <b>Inapto</b>. Fale com a clínica e com o contador antes de seguir.</template>
+            <template v-else-if="asoDoc">
+              O ASO chegou. Abra, confira se está escrito <b>APTO</b> e confirme.
+              <div class="mt-2 d-flex flex-wrap ga-2">
+                <v-btn size="small" variant="outlined" prepend-icon="mdi-eye" @click="verDoc(asoDoc)">Ver o ASO</v-btn>
+                <v-btn size="small" color="green" variant="flat" prepend-icon="mdi-check" :loading="salvandoDet" @click="marcarApto">Está apto</v-btn>
+              </div>
+            </template>
+            <template v-else-if="!det.processo.exameData">Agende o exame: preencha <b>data e clínica</b> abaixo e clique em <b>Salvar</b>.</template>
+            <template v-else>
+              Você não precisa fazer nada agora: <b>o candidato envia a foto do ASO pelo link dele</b>. Quando chegar, aparece aqui para conferir.
+              <div class="mt-2 d-flex flex-wrap ga-2">
+                <v-btn size="small" color="teal" variant="flat" prepend-icon="mdi-cellphone-message" @click="enviarMeuZap">Pedir o ASO pelo meu WhatsApp</v-btn>
+                <v-btn size="small" variant="outlined" prepend-icon="mdi-content-copy" @click="copiar">Copiar a mensagem</v-btn>
+              </div>
+            </template>
+          </v-alert>
 
           <v-expansion-panels class="mb-3" variant="accordion">
             <v-expansion-panel title="Checklist de implantação (antes da 1ª contratação)">
@@ -224,12 +244,23 @@ const camposDados: [string, string][] = [['dataNascimento', 'Nascimento'], ['sex
   ['emergenciaNome', 'Emergência'], ['emergenciaFone', 'Tel. emergência'], ['uniforme', 'Uniforme']]
 
 const doCol = (k: string) => lista.value.filter(x => x.etapa === k && (!busca.value || x.nome.toLowerCase().includes(busca.value.toLowerCase())))
+const asoDoc = computed(() => det.value?.documentos?.find((x: any) => x.tipo === 'ASO (exame admissional)') ?? null)
+const procDet = computed(() => ({ ...det.value?.processo, temAso: !!asoDoc.value }))
+async function marcarApto() { exame.value.apto = true; await salvarTudo() }
 const aberto = computed(() => det.value && !['Concluido', 'Cancelado'].includes(det.value.processo.etapa))
 const dados = computed(() => { try { return det.value?.processo.dadosJson ? JSON.parse(det.value.processo.dadosJson) : null } catch { return null } })
 
 function status(x: any) {
   if (x.etapa === 'Concluido') return { t: 'CONCLUÍDO', cor: 'green' }
   if (x.etapa === 'Cancelado') return { t: x.canceladoPor === 'Sistema' ? 'CANCELADO PELO SISTEMA' : 'CANCELADO PELO GESTOR', cor: 'red' }
+  // No exame, quem tem a próxima ação depende do que já foi feito (agendar → candidato envia o ASO → empresa confere)
+  if (x.etapa === 'ExameAdmissional') {
+    if (x.exameApto === true) return { t: 'APTO — LIBERAR OS TERMOS', cor: 'green' }
+    if (x.exameApto === false) return { t: 'INAPTO', cor: 'red' }
+    if (x.temAso) return { t: 'ASO RECEBIDO — CONFERIR', cor: 'blue' }
+    if (!x.exameData) return { t: 'AGENDAR O EXAME', cor: 'blue' }
+    return { t: 'AGUARDANDO O CANDIDATO ENVIAR O ASO', cor: 'orange' }
+  }
   return x.aguardandoQuem === 'Candidato' ? { t: 'AGUARDANDO O CONVIDADO', cor: 'orange' } : { t: 'AGUARDANDO A EMPRESA', cor: 'blue' }
 }
 const br = (s?: string) => s ? new Date(s.length <= 10 || s.includes('T00:00:00') ? s.slice(0, 10) + 'T12:00' : s).toLocaleDateString('pt-BR') : ''

@@ -166,7 +166,7 @@
             </template>
             <template v-else>Recebemos suas informações! Agora é com a empresa — você será avisada sobre o próximo passo.</template>
           </v-alert>
-          <v-card v-if="p.etapa === 'ExameAdmissional' && p.exameData" variant="outlined" class="mt-3 pa-3">
+          <v-card v-if="p.etapa === 'ExameAdmissional'" variant="outlined" class="mt-3 pa-3">
             <div class="font-weight-bold mb-1"><v-icon icon="mdi-stethoscope" color="green" /> Já fez o exame?</div>
             <div class="text-body-2 mb-2">Tire uma foto bem nítida do <b>ASO</b> (o atestado que a clínica entrega) ou envie o PDF.</div>
             <v-alert v-if="p.aso" type="success" variant="tonal" density="compact" class="mb-2">

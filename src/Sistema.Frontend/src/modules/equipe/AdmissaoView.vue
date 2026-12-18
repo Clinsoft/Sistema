@@ -390,7 +390,7 @@ async function criarLogin() {
 }
 async function copiarAcesso() {
   const nome = (det.value.processo.nome ?? '').split(' ')[0]
-  const msg = `Olá, ${nome}! Seu acesso ao sistema da EcoGranel:\n${window.location.origin}\nE-mail: ${det.value.login}\nSenha: os 6 primeiros números do seu CPF\n\nNão passe sua senha para ninguém.`
+  const msg = `Olá, ${nome}! Seu acesso ao sistema da EcoGranel:\n${window.location.origin}\nE-mail: ${det.value.login}\nSenha: os 6 primeiros números do seu CPF\nNo primeiro acesso, o sistema pede para você criar a sua própria senha.\n\nNão passe sua senha para ninguém.`
   try { await navigator.clipboard.writeText(msg); notif.ok('Mensagem de acesso copiada.') } catch { prompt('Copie a mensagem:', msg) }
 }
 async function enviarZap() {

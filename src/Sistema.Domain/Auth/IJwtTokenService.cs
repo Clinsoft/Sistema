@@ -4,6 +4,6 @@ namespace Sistema.Domain.Auth;
 
 public interface IJwtTokenService
 {
-    string GerarToken(Usuario usuario);
+    string GerarToken(Usuario usuario, bool deveTrocarSenha = false);
     DateTime Expiracao { get; }
 }

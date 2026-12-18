@@ -14,6 +14,9 @@ const router = createRouter({
     { path: '/login', component: () => import('@/modules/auth/LoginView.vue'),
       meta: { publica: true } },
 
+    { path: '/trocar-senha', component: () => import('@/modules/auth/TrocarSenhaView.vue'),
+      meta: { titulo: 'Criar senha' } },
+
     { path: '/', component: () => import('@/modules/dashboard/DashboardView.vue'),
       meta: { titulo: 'Dashboard' } },
 
@@ -275,6 +278,10 @@ const PREFIXOS_CONTADOR = ['/contabilidade', '/contador']
 router.beforeEach((to) => {
   const auth = useAuthStore()
   if (!to.meta.publica && !auth.logado) return '/login'
+  // Primeiro acesso: antes de qualquer tela, criar a própria senha.
+  if (auth.logado && auth.deveTrocarSenha)
+    return to.meta.publica || to.path === '/trocar-senha' ? undefined : '/trocar-senha'
+  if (to.path === '/trocar-senha') return '/'
   const role = auth.usuario?.role
   // Atendente: se tentar abrir uma tela fora do permitido, manda para o PDV.
   if (auth.logado && role === 'Atendente'

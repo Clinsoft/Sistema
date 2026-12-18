@@ -32,6 +32,8 @@ export const useAuthStore = defineStore('auth', () => {
       superAdmin.value = !!data?.superAdmin
     } catch { superAdmin.value = false }
   }
+  // Primeiro acesso: ainda com a senha inicial (CPF) — só pode trocar a senha.
+  const deveTrocarSenha = ref(localStorage.getItem('deveTrocarSenha') === '1')
 
   const logado = computed(() => !!token.value)
   const iniciais = computed(() =>
@@ -42,29 +44,43 @@ export const useAuthStore = defineStore('auth', () => {
   )
   const temFiliais = computed(() => filiais.value.length > 1)
 
+  interface SessaoResp {
+    token: string; nome: string; perfil: string; empresaId: string; usuarioId: string
+    localEstoqueId?: string | null; deveTrocarSenha?: boolean
+  }
+
   async function login(email: string, senha: string) {
     // O backend responde achatado: { token, nome, perfil, expiracao, empresaId, usuarioId }.
     // Montamos o objeto `usuario` a partir daí — antes o código lia res.data.usuario
     // (inexistente), então auth.usuario.id ficava undefined e caixa/vendas iam sem usuário.
-    const res = await api.post<{
-      token: string; nome: string; perfil: string; empresaId: string; usuarioId: string
-      localEstoqueId?: string | null
-    }>('/auth/login', { email, senha })
+    const res = await api.post<SessaoResp>('/auth/login', { email, senha })
+    await abrirSessao(res.data, email)
+  }
 
+  async function trocarSenhaInicial(novaSenha: string) {
+    const res = await api.post<SessaoResp>('/auth/trocar-senha-inicial', { novaSenha })
+    await abrirSessao(res.data, usuario.value?.email ?? '')
+  }
+
+  async function abrirSessao(d: SessaoResp, email: string) {
     const u: Usuario = {
-      id: res.data.usuarioId,
-      nome: res.data.nome,
+      id: d.usuarioId,
+      nome: d.nome,
       email,
-      role: res.data.perfil,
-      localEstoqueId: res.data.localEstoqueId ?? null,
+      role: d.perfil,
+      localEstoqueId: d.localEstoqueId ?? null,
     }
-    token.value = res.data.token
+    deveTrocarSenha.value = !!d.deveTrocarSenha
+    if (d.deveTrocarSenha) localStorage.setItem('deveTrocarSenha', '1')
+    else localStorage.removeItem('deveTrocarSenha')
+    token.value = d.token
     usuario.value = u
-    empresaId.value = res.data.empresaId
-    localStorage.setItem('token', res.data.token)
+    empresaId.value = d.empresaId
+    localStorage.setItem('token', d.token)
     localStorage.setItem('usuario', JSON.stringify(u))
-    localStorage.setItem('empresaId', res.data.empresaId)
-    api.defaults.headers.common['Authorization'] = `Bearer ${res.data.token}`
+    localStorage.setItem('empresaId', d.empresaId)
+    api.defaults.headers.common['Authorization'] = `Bearer ${d.token}`
+    if (d.deveTrocarSenha) return   // o restante carrega depois da troca
 
     // Carrega grupo de filiais e as lojas (locais); default = unidade do colaborador.
     await carregarFiliais()
@@ -132,6 +148,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function sair() {
     token.value = null
+    deveTrocarSenha.value = false
     usuario.value = null
     empresaId.value = ''
     filiais.value = []
@@ -149,6 +166,7 @@ export const useAuthStore = defineStore('auth', () => {
     filiais, empresaAtual, temFiliais,
     lojas, lojaAtualId, lojaAtual, carregarLojas, setLoja, fixarLojaAtendente,
     superAdmin, verificarSuperAdmin,
+    deveTrocarSenha, trocarSenhaInicial,
     login, sair, carregarFiliais, trocarFilial,
   }
 })

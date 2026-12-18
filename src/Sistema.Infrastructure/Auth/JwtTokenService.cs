@@ -12,7 +12,7 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
 {
     public DateTime Expiracao => DateTime.UtcNow.AddHours(8);
 
-    public string GerarToken(Usuario usuario)
+    public string GerarToken(Usuario usuario, bool deveTrocarSenha = false)
     {
         var secret = config["Jwt:Secret"] ?? throw new InvalidOperationException("Jwt:Secret não configurado.");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
@@ -29,6 +29,9 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
         // Loja (unidade) do colaborador — usada para limitar o atendente à sua loja.
         if (usuario.LocalEstoqueId.HasValue)
             claims.Add(new Claim("localEstoqueId", usuario.LocalEstoqueId.Value.ToString()));
+
+        // Ainda com a senha inicial (CPF): este token só serve para trocar a senha (ver Program.cs).
+        if (deveTrocarSenha) claims.Add(new Claim("trocarSenha", "1"));
 
         var token = new JwtSecurityToken(
             claims: claims,

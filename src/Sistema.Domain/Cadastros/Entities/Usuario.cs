@@ -61,6 +61,26 @@ public class Usuario : Entity
         Salario = salario; DataAdmissao = dataAdmissao; Observacao = observacao;
     }
 
+    /// <summary>Senha inicial padrão: 6 primeiros números do CPF (null se não houver CPF válido).</summary>
+    public string? SenhaPadrao()
+    {
+        var cpf = new string((Cpf ?? "").Where(char.IsDigit).ToArray());
+        return cpf.Length == 11 ? cpf[..6] : null;
+    }
+
+    /// <summary>Valida a senha escolhida pela própria pessoa. Retorna a mensagem de erro, ou null se serve.</summary>
+    public string? ErroNovaSenha(string? nova)
+    {
+        if (string.IsNullOrWhiteSpace(nova) || nova.Length < 6) return "A senha deve ter ao menos 6 caracteres.";
+        if (nova.Length > 72) return "A senha deve ter no máximo 72 caracteres.";
+        var cpf = new string((Cpf ?? "").Where(char.IsDigit).ToArray());
+        var digitos = new string(nova.Where(char.IsDigit).ToArray());
+        if (digitos.Length >= 6 && cpf.Contains(digitos)) return "Não use números do seu CPF na senha.";
+        if (nova.Distinct().Count() < 3 || "01234567890".Contains(nova) || "09876543210".Contains(nova))
+            return "Essa senha é fácil demais. Escolha outra.";
+        return null;
+    }
+
     /// <summary>Concede (ou atualiza) o acesso ao sistema para este colaborador.</summary>
     public void ConcederAcesso(string email, string senhaHash, string perfil)
     {

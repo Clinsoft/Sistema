@@ -177,6 +177,7 @@ async function entrar() {
   carregando.value = true
   try {
     await auth.login(email.value, senha.value)
+    if (auth.deveTrocarSenha) { router.push('/trocar-senha'); return }
     // Atendente cai direto no "Meu Desempenho"; demais perfis vão para a home.
     router.push(auth.usuario?.role === 'Atendente' ? '/desempenho/meu' : '/')
   } catch {

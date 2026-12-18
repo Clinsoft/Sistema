@@ -118,6 +118,19 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Primeiro acesso: quem ainda usa a senha inicial (CPF) só consegue trocar a senha.
+app.Use(async (context, next) =>
+{
+    if (context.User.HasClaim("trocarSenha", "1")
+        && !context.Request.Path.StartsWithSegments("/api/auth"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { mensagem = "Crie sua senha para continuar." });
+        return;
+    }
+    await next();
+});
+
 // Blindagem do perfil "Contador": acesso total só às áreas fiscal/contábil;
 // leitura (GET) no restante; escrita e módulos sensíveis (folha, financeiro,
 // vendas, usuários) bloqueados. Reforça as travas de tela/rota do frontend.

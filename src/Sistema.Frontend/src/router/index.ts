@@ -258,7 +258,7 @@ const GATES: { p: string; r: string }[] = [
 // Rotas que o perfil "Atendente" pode acessar (o resto é bloqueado por URL também).
 const ROTAS_ATENDENTE = [
   '/pdv', '/pdv/vendas', '/pdv/sessoes', '/pdv/entregas',
-  '/desempenho/meu', '/equipe/escala',
+  '/desempenho/meu', '/equipe/escala', '/meu-rh',
   '/cadastros/clientes',
   '/compras/requisicoes',
   '/tutoriais',

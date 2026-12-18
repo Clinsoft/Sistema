@@ -326,7 +326,7 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         if (partes.Length > 1) opcoes.Add($"{partes[0]}.{partes[^1]}");
         opcoes.AddRange(Enumerable.Range(2, 50).Select(n => $"{partes[0]}{n}"));
         var email = opcoes.Select(o => $"{o}@{DominioLogin}").First(e => !usados.Contains(e));
-        u.ConcederAcesso(email, BCrypt.Net.BCrypt.HashPassword(cpf[..6]), "Atendente");
+        u.ConcederAcesso(email, BCrypt.Net.BCrypt.HashPassword(u.SenhaPadrao()!), "Atendente");
         return email;
     }
 

@@ -8,7 +8,7 @@ namespace Sistema.Application.Auth.Commands;
 
 public record LoginCommand(string Email, string Senha, Guid? EmpresaId = null) : IRequest<LoginResult>;
 
-public record LoginResult(string Token, string Nome, string Perfil, DateTime Expiracao, Guid EmpresaId, Guid UsuarioId, Guid? LocalEstoqueId);
+public record LoginResult(string Token, string Nome, string Perfil, DateTime Expiracao, Guid EmpresaId, Guid UsuarioId, Guid? LocalEstoqueId, bool DeveTrocarSenha = false);
 
 public class LoginValidator : AbstractValidator<LoginCommand>
 {
@@ -36,7 +36,8 @@ public class LoginHandler(IUsuarioRepository repo, IJwtTokenService jwt, IUnitOf
         repo.Atualizar(usuario);
         await uow.SalvarAsync(ct);
 
-        var token = jwt.GerarToken(usuario);
-        return new LoginResult(token, usuario.Nome, usuario.Perfil ?? "", jwt.Expiracao, usuario.EmpresaId, usuario.Id, usuario.LocalEstoqueId);
+        var deveTrocar = cmd.Senha == usuario.SenhaPadrao();
+        var token = jwt.GerarToken(usuario, deveTrocar);
+        return new LoginResult(token, usuario.Nome, usuario.Perfil ?? "", jwt.Expiracao, usuario.EmpresaId, usuario.Id, usuario.LocalEstoqueId, deveTrocar);
     }
 }

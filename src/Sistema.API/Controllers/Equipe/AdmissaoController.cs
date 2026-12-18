@@ -118,9 +118,11 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         if (p is null) return NotFound();
         var docs = await db.AdmissoesDocumento.AsNoTracking().Where(d => d.ProcessoId == id).OrderBy(d => d.CriadoEm)
             .Select(d => new { d.Id, d.Tipo, d.NomeOriginal, d.ContentType, d.Tamanho, d.EnviadoPor, d.CriadoEm }).ToListAsync(ct);
+        var login = p.Etapa != AdmissaoProcesso.EtConcluido ? null
+            : await db.Usuarios.AsNoTracking().Where(u => u.EmpresaId == p.EmpresaId && u.Ativo && u.Cpf == p.Cpf).Select(u => u.Email).FirstOrDefaultAsync(ct);
         return Ok(new
         {
-            processo = p, documentos = docs, tiposDocumento = AdmissaoTextos.TiposDocumento,
+            login, processo = p, documentos = docs, tiposDocumento = AdmissaoTextos.TiposDocumento,
             obrigatorios = AdmissaoTextos.Obrigatorios, politicas = AdmissaoDocumentos.Politicas,
             documentosContrato = (await AdmissaoTextos.Documentos(db, p, ct)).Select(x => new { x.Chave, x.Titulo, x.Digital }),
         });
@@ -265,12 +267,13 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         var p = await db.AdmissoesProcesso.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (p is null) return NotFound();
         if (!p.Aberto) return BadRequest(new { mensagem = "Processo já finalizado." });
-        string? colaborador = null;
+        string? colaborador = null, login = null;
         if (r.Etapa == AdmissaoProcesso.EtConcluido)
         {
             if (p.TermosAceitosEm is null) return BadRequest(new { mensagem = "A candidata ainda não aceitou os termos." });
             p.Concluir(NomeUsuario);
-            colaborador = await GarantirColaborador(p, ct);
+            (colaborador, var u) = await GarantirColaborador(p, ct);
+            login = u.Email ?? await CriarLoginPadrao(u, ct);
         }
         else if (AdmissaoProcesso.Etapas.Contains(r.Etapa) && r.Etapa != AdmissaoProcesso.EtCancelado)
         {
@@ -280,30 +283,66 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         }
         else return BadRequest(new { mensagem = "Etapa inválida." });
         await db.SaveChangesAsync(ct);
-        return Ok(new { colaborador });
+        return Ok(new { colaborador, login });
     }
 
     /// <summary>
-    /// Admissão concluída → cadastro em Colaboradores (sem login: a senha é o gestor quem define).
+    /// Admissão concluída → cadastro em Colaboradores.
     /// Retorna "criado", "reativado" (readmissão, mesmo CPF) ou "existente".
     /// </summary>
-    private async Task<string> GarantirColaborador(AdmissaoProcesso p, CancellationToken ct)
+    private async Task<(string Situacao, Usuario Usuario)> GarantirColaborador(AdmissaoProcesso p, CancellationToken ct)
     {
         var cpf = new string(p.Cpf.Where(char.IsDigit).ToArray());
         var iguais = (await db.Usuarios.Where(u => u.EmpresaId == p.EmpresaId && u.Cpf != null).ToListAsync(ct))
             .Where(u => new string(u.Cpf!.Where(char.IsDigit).ToArray()) == cpf).ToList();
-        if (iguais.Any(u => u.Ativo)) return "existente";
+        if (iguais.FirstOrDefault(u => u.Ativo) is { } ativo) return ("existente", ativo);
         if (iguais.FirstOrDefault() is { } antigo)
         {
             var obs = $"{antigo.Observacao}\nReadmissão em {p.DataAdmissao:dd/MM/yyyy} (admissão anterior: {antigo.DataAdmissao:dd/MM/yyyy}).".Trim();
             antigo.EditarDadosColaborador(p.Nome, cpf, p.Celular, p.Cargo, p.Salario, p.DataAdmissao, obs.Length > 500 ? obs[^500..] : obs);
             antigo.DefinirUnidade(p.LocalEstoqueId); antigo.RevogarAcesso(); antigo.Reativar();
-            return "reativado";
+            return ("reativado", antigo);
         }
         var novo = Usuario.CriarColaborador(p.EmpresaId, p.Nome, cpf, p.Celular, p.Cargo, p.Salario, p.DataAdmissao);
         novo.DefinirUnidade(p.LocalEstoqueId);
         db.Usuarios.Add(novo);
-        return "criado";
+        return ("criado", novo);
+    }
+
+    private const string DominioLogin = "ecogranel.com.br";
+
+    /// <summary>
+    /// Login padrão (perfil Atendente): primeironome@ecogranel.com.br, senha = 6 primeiros números do CPF.
+    /// Nome repetido vira nome.sobrenome. Retorna o e-mail, ou null se o CPF não permitir a senha.
+    /// </summary>
+    private async Task<string?> CriarLoginPadrao(Usuario u, CancellationToken ct)
+    {
+        var cpf = new string((u.Cpf ?? "").Where(char.IsDigit).ToArray());
+        var partes = HoleriteLeitor.Normalizar(u.Nome).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToArray();
+        if (cpf.Length != 11 || partes.Length == 0) return null;
+        var usados = (await db.Usuarios.AsNoTracking().Where(x => x.EmpresaId == u.EmpresaId && x.Email != null && x.Id != u.Id).Select(x => x.Email!).ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var opcoes = new List<string> { partes[0] };
+        if (partes.Length > 1) opcoes.Add($"{partes[0]}.{partes[^1]}");
+        opcoes.AddRange(Enumerable.Range(2, 50).Select(n => $"{partes[0]}{n}"));
+        var email = opcoes.Select(o => $"{o}@{DominioLogin}").First(e => !usados.Contains(e));
+        u.ConcederAcesso(email, BCrypt.Net.BCrypt.HashPassword(cpf[..6]), "Atendente");
+        return email;
+    }
+
+    /// <summary>Cria o cadastro/login padrão de uma admissão já concluída (ex.: concluída antes deste recurso).</summary>
+    [HttpPost("{id:guid}/criar-login")]
+    public async Task<IActionResult> CriarLogin(Guid id, CancellationToken ct)
+    {
+        var p = await db.AdmissoesProcesso.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (p is null) return NotFound();
+        if (p.Etapa != AdmissaoProcesso.EtConcluido) return BadRequest(new { mensagem = "A admissão ainda não foi concluída." });
+        var (_, u) = await GarantirColaborador(p, ct);
+        if (u.Email is not null) return BadRequest(new { mensagem = $"Já existe login: {u.Email}" });
+        var login = await CriarLoginPadrao(u, ct);
+        if (login is null) return BadRequest(new { mensagem = "CPF inválido no cadastro; crie o login em Colaboradores." });
+        await db.SaveChangesAsync(ct);
+        return Ok(new { login });
     }
 
     [HttpPost("{id:guid}/devolver")]

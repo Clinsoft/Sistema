@@ -105,8 +105,18 @@
             </template>
           </v-alert>
 
+          <v-alert v-if="det.processo.etapa === 'Concluido'" :type="det.login ? 'success' : 'info'" variant="tonal" class="mb-3">
+            <template v-if="det.login">
+              Login no sistema: <b>{{ det.login }}</b>
+              <div class="mt-2"><v-btn size="small" variant="outlined" prepend-icon="mdi-content-copy" @click="copiarAcesso">Copiar mensagem de acesso</v-btn></div>
+            </template>
+            <template v-else>
+              Ainda sem login no sistema.
+              <div class="mt-2"><v-btn size="small" color="green" variant="flat" prepend-icon="mdi-account-key" :loading="criandoLogin" @click="criarLogin">Criar login padrão</v-btn></div>
+            </template>
+          </v-alert>
           <v-alert v-if="det.processo.etapa === 'Aprovacao'" type="info" variant="tonal" class="mb-3">
-            Ao clicar em <b>Aprovar e concluir</b>, o cadastro em <b>Colaboradores</b> é criado com estes dados. Confira antes a <b>data de admissão ({{ br(det.processo.dataAdmissao) }})</b>: ela precisa ser a do registro, que deve ser feito até o dia anterior ao início.
+            Ao clicar em <b>Aprovar e concluir</b>, o cadastro em <b>Colaboradores</b> é criado com estes dados, já com o <b>login</b> (nome@ecogranel.com.br, senha = 6 primeiros números do CPF). Confira antes a <b>data de admissão ({{ br(det.processo.dataAdmissao) }})</b>: ela precisa ser a do registro, que deve ser feito até o dia anterior ao início.
           </v-alert>
           <v-expansion-panels class="mb-3" variant="accordion">
             <v-expansion-panel title="Checklist de implantação (antes da 1ª contratação)">
@@ -372,6 +382,17 @@ async function copiar() {
   const msg = mensagemConvite()
   try { await navigator.clipboard.writeText(msg); notif.ok('Mensagem com o link copiada — é só colar na conversa.') } catch { prompt('Copie a mensagem:', msg) }
 }
+const criandoLogin = ref(false)
+async function criarLogin() {
+  criandoLogin.value = true
+  try { const r = (await api.post(`/admissao/${det.value.processo.id}/criar-login`)).data; notif.ok(`Login criado: ${r.login}`); await recarregar() }
+  catch { /* avisado */ } finally { criandoLogin.value = false }
+}
+async function copiarAcesso() {
+  const nome = (det.value.processo.nome ?? '').split(' ')[0]
+  const msg = `Olá, ${nome}! Seu acesso ao sistema da EcoGranel:\n${window.location.origin}\nE-mail: ${det.value.login}\nSenha: os 6 primeiros números do seu CPF\n\nNão passe sua senha para ninguém.`
+  try { await navigator.clipboard.writeText(msg); notif.ok('Mensagem de acesso copiada.') } catch { prompt('Copie a mensagem:', msg) }
+}
 async function enviarZap() {
   enviandoZap.value = true
   try { await api.post(`/admissao/${det.value.processo.id}/enviar-whatsapp`, { urlBase: window.location.origin }); notif.ok('Link enviado pelo WhatsApp da loja.'); await recarregar() }
@@ -385,11 +406,13 @@ async function mover(etapa: string) {
   if (!p.termosAceitosEm && !p.representante && docForm.value.representante) await gravarDoc()
   const r = (await api.post(`/admissao/${det.value.processo.id}/avancar`, { etapa })).data
   const fim: Record<string, string> = {
-    criado: 'Admissão concluída e colaborador cadastrado. Falta criar o login em RH → Colaboradores.',
-    reativado: 'Admissão concluída e cadastro antigo reativado (readmissão). Falta criar o login em RH → Colaboradores.',
+    criado: 'Admissão concluída e colaborador cadastrado. Login criado: ' + r?.login,
+    reativado: 'Admissão concluída e cadastro antigo reativado (readmissão). Login criado: ' + r?.login,
     existente: 'Admissão concluída. Já existe um colaborador ativo com este CPF — confira os dados em RH → Colaboradores.',
   }
-  notif.ok(fim[r?.colaborador] ?? 'Processo atualizado.'); await recarregar()
+  if (r?.colaborador && !r.login) notif.erro('Admissão concluída, mas o login não foi criado (CPF inválido). Crie em RH → Colaboradores.')
+  else notif.ok(fim[r?.colaborador] ?? 'Processo atualizado.')
+  await recarregar()
 }
 async function devolver() {
   const motivo = prompt('O que a candidata precisa corrigir?'); if (!motivo) return

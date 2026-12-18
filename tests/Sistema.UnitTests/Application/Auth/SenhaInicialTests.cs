@@ -18,6 +18,18 @@ public class SenhaInicialTests
         => Novo(cpf).SenhaPadrao().Should().Be(esperado);
 
     [Theory]
+    [InlineData("2026-11-30", "123456", false)]  // atendente atual com senha do CPF: não troca
+    [InlineData("2026-12-17", "123456", false)]
+    [InlineData("2026-12-18", "123456", true)]   // cadastro novo com senha do CPF: troca
+    [InlineData("2026-12-18", "girassol26", false)]
+    public void DeveTrocarSenha_so_para_cadastros_novos(string criado, string senha, bool esperado)
+    {
+        var u = Novo();
+        typeof(Usuario).GetProperty("CriadoEm")!.SetValue(u, DateTime.Parse(criado));
+        u.DeveTrocarSenha(senha).Should().Be(esperado);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("abc12")]
     [InlineData("123456")]      // a própria inicial

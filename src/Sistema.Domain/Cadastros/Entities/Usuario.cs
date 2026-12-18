@@ -68,6 +68,13 @@ public class Usuario : Entity
         return cpf.Length == 11 ? cpf[..6] : null;
     }
 
+    /// <summary>A troca obrigatória vale só para quem foi cadastrado a partir desta data; os anteriores mantêm a senha.</summary>
+    private static readonly DateTime InicioTrocaObrigatoria = new(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Entrou com a senha inicial (CPF) e precisa criar a própria senha?</summary>
+    public bool DeveTrocarSenha(string senhaUsada)
+        => CriadoEm >= InicioTrocaObrigatoria && senhaUsada == SenhaPadrao();
+
     /// <summary>Valida a senha escolhida pela própria pessoa. Retorna a mensagem de erro, ou null se serve.</summary>
     public string? ErroNovaSenha(string? nova)
     {

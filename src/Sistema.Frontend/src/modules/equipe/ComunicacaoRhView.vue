@@ -11,7 +11,18 @@
     <!-- ═══ HOLERITES ═══ -->
     <template v-if="aba === 'holerites'">
       <v-card variant="outlined" class="mb-3 pa-3">
-        <div class="font-weight-bold mb-2">Enviar holerite (PDF que o contador manda)</div>
+        <div class="d-flex flex-wrap align-center ga-2">
+          <div>
+            <div class="font-weight-bold">PDF único com todas as funcionárias</div>
+            <div class="text-caption text-medium-emphasis">O sistema separa por pessoa, publica no "Meu RH" de cada uma e acerta o valor em Contas a Pagar. Você confere antes.</div>
+          </div>
+          <v-spacer />
+          <v-btn color="primary" variant="flat" prepend-icon="mdi-file-document-multiple-outline" @click="lote?.abrir()">Enviar PDF de todas</v-btn>
+        </div>
+      </v-card>
+      <HoleriteLoteDialog ref="lote" @publicado="c => { mesHol = c; carregarHolerites() }" />
+      <v-card variant="outlined" class="mb-3 pa-3">
+        <div class="font-weight-bold mb-2">Enviar holerite de uma pessoa só</div>
         <div class="d-flex flex-wrap ga-2 align-center">
           <v-select v-model="hol.usuarioId" :items="colaboradores" item-title="nome" item-value="id" label="Colaboradora" density="compact" hide-details style="min-width: 220px" />
           <v-select v-model="hol.tipo" :items="tiposHol" label="Tipo" density="compact" hide-details style="max-width: 190px" />
@@ -111,6 +122,7 @@ import { useRoute } from 'vue-router'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
+import HoleriteLoteDialog from './HoleriteLoteDialog.vue'
 
 const auth = useAuthStore()
 const notif = useNotifStore()
@@ -122,6 +134,7 @@ const fmtD = (s: string) => s ? s.slice(0, 10).split('-').reverse().join('/') : 
 const erro = (e: any, m: string) => notif.erro(e?.response?.data?.mensagem ?? m)
 
 // holerites
+const lote = ref<InstanceType<typeof HoleriteLoteDialog> | null>(null)
 const tiposHol = ['Mensal', 'Adiantamento', '13º 1ª parcela', '13º 2ª parcela', 'Férias', 'Rescisão']
 const agora = new Date()
 const mesHol = ref(`${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`)

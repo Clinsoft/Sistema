@@ -362,6 +362,163 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
         return Ok();
     }
 
+    // ─── Lote: um PDF único com todas as funcionárias ───
+
+    private static bool Combina(string desc, string tipo)
+    {
+        var d = HoleriteLeitor.Normalizar(desc);
+        var e13 = d.Contains("13") && (d.Contains("SALARIO") || d.Contains("13O")) || d.Contains("DECIMO");
+        var seg = d.Contains("2A PARC");
+        return tipo switch
+        {
+            "13º 1ª parcela" => e13 && !seg,
+            "13º 2ª parcela" => e13 && seg,
+            "Férias" => d.Contains("FERIAS"),
+            "Rescisão" => d.Contains("RESCIS") && !d.StartsWith("FGTS"),
+            "Adiantamento" => !e13 && d.Contains("ADIANT"),
+            _ => d.StartsWith("SALARIO") && !d.Contains("RESCIS"),
+        };
+    }
+
+    /// <summary>Lê o PDF único e devolve a prévia (não grava nada).</summary>
+    [HttpPost("holerites/lote/analisar")]
+    [RequestSizeLimit(20_000_000)]
+    public async Task<IActionResult> AnalisarLote([FromForm] Guid empresaId, IFormFile? arquivo, CancellationToken ct)
+    {
+        if (arquivo is null || arquivo.Length == 0) return BadRequest(new { mensagem = "Escolha o PDF." });
+        byte[] bytes;
+        using (var ms = new MemoryStream()) { await arquivo.CopyToAsync(ms, ct); bytes = ms.ToArray(); }
+        List<HoleriteLeitor.Pagina> pags;
+        try { pags = await HoleriteLeitor.LerPaginas(bytes, ct); }
+        catch (InvalidOperationException e) { return BadRequest(new { mensagem = e.Message }); }
+        catch (Exception e) when (e is not OperationCanceledException) { return BadRequest(new { mensagem = "Não consegui abrir o PDF. Confira se o arquivo não está com senha ou corrompido." }); }
+
+        var pessoas = await Clt(empresaId, false, ct);
+        var nomes = pessoas.Select(p => p.Nome).ToList();
+        var lidas = pags.Select(p => (p.Numero, D: HoleriteLeitor.Interpretar(p.Texto), I: HoleriteLeitor.AcharNome(p.Texto, nomes))).ToList();
+        // Tipo e competência do arquivo = o que mais aparece
+        var tipo = lidas.GroupBy(x => x.D.Tipo).OrderByDescending(g => g.Count()).First().Key;
+        var comp = lidas.Where(x => x.D.Ano != null).GroupBy(x => (x.D.Ano, x.D.Mes)).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        var linhas = new List<object>();
+        for (var i = 0; i < lidas.Count; i++)
+        {
+            var x = lidas[i]; var paginas = new List<int> { x.Numero }; var d = x.D;
+            while (x.I >= 0 && i + 1 < lidas.Count && lidas[i + 1].I == x.I)   // holerite com mais de uma página
+            {
+                i++; paginas.Add(lidas[i].Numero);
+                // dois totais diferentes para a mesma pessoa: não dá para saber qual vale
+                d = d.Liquido is null ? lidas[i].D : lidas[i].D.Liquido is null || lidas[i].D.Liquido == d.Liquido ? d : d with { Confiavel = false };
+            }
+            linhas.Add(new { paginas, usuarioId = x.I >= 0 ? pessoas[x.I].Id : (Guid?)null, d.Vencimentos, d.Descontos, d.Liquido, d.Confiavel,
+                divergente = d.Tipo != tipo || (d.Ano != null && (d.Ano, d.Mes) != comp) });
+        }
+        return Ok(new { tipo, ano = comp.Ano, mes = comp.Mes, ocr = pags.Any(p => p.Ocr), totalPaginas = pags.Count, linhas });
+    }
+
+    /// <summary>Contas das colaboradoras que podem corresponder ao holerite (para atualizar o valor) e holerites já publicados.</summary>
+    [HttpGet("holerites/lote/contas")]
+    public async Task<IActionResult> ContasDoLote([FromQuery] Guid empresaId, [FromQuery] int ano, [FromQuery] int mes, [FromQuery] string tipo, CancellationToken ct)
+    {
+        if (mes is < 1 or > 12 || ano is < 2000 or > 2100) return BadRequest(new { mensagem = "Competência inválida." });
+        var m0 = new DateTime(ano, mes, 1);
+        // Salário de um mês vence no mês seguinte ("Salário 01/2027" = folha de 12/2026); os demais, no próprio mês
+        var (ini, fim) = tipo == "Mensal" ? (m0.AddMonths(1), m0.AddMonths(2)) : tipo.StartsWith("13º") ? (new DateTime(ano, 1, 1), new DateTime(ano + 1, 1, 1)) : (m0, m0.AddMonths(2));
+        var contas = (await db.LancamentosFinanceiros.AsNoTracking()
+                .Where(l => l.EmpresaId == empresaId && l.Tipo == TipoLancamento.ContaPagar && l.ColaboradorId != null && l.Status != StatusLancamento.Cancelado
+                    && l.DataVencimento >= ini && l.DataVencimento < fim).OrderBy(l => l.DataVencimento).ToListAsync(ct))
+            .Where(l => Combina(l.Descricao, tipo))
+            .Select(l => new { l.Id, usuarioId = l.ColaboradorId, l.Descricao, valor = l.ValorOriginal, vencimento = l.DataVencimento.ToString("yyyy-MM-dd"), aberta = l.Status == StatusLancamento.EmAberto });
+        var publicados = await db.Holerites.AsNoTracking().Where(h => h.EmpresaId == empresaId && h.Ano == ano && h.Mes == mes && h.Tipo == tipo)
+            .Select(h => new { h.UsuarioId, ciente = h.CienteEm != null }).ToListAsync(ct);
+        return Ok(new { contas, publicados });
+    }
+
+    /// <summary>Acao: "atualizar" (ContaId), "criar" ou "nada". Publicar = colocar o holerite no Meu RH.</summary>
+    public record ItemLote(List<int> Paginas, Guid UsuarioId, decimal? Liquido, string Acao, Guid? ContaId, bool Publicar);
+
+    [HttpPost("holerites/lote/confirmar")]
+    [RequestSizeLimit(20_000_000)]
+    public async Task<IActionResult> ConfirmarLote([FromForm] Guid empresaId, [FromForm] int ano, [FromForm] int mes, [FromForm] string tipo,
+        [FromForm] DateTime? vencimento, [FromForm] string itens, IFormFile? arquivo, CancellationToken ct)
+    {
+        if (arquivo is null || arquivo.Length == 0) return BadRequest(new { mensagem = "Escolha o PDF." });
+        if (mes is < 1 or > 12 || ano is < 2000 or > 2100) return BadRequest(new { mensagem = "Competência inválida." });
+        if (tipo is not ("Mensal" or "Adiantamento" or "13º 1ª parcela" or "13º 2ª parcela" or "Férias" or "Rescisão")) return BadRequest(new { mensagem = "Tipo inválido." });
+        List<ItemLote>? l;
+        try { l = JsonSerializer.Deserialize<List<ItemLote>>(itens, new JsonSerializerOptions(JsonSerializerDefaults.Web)); } catch (JsonException) { l = null; }
+        if (l is null || l.Count == 0) return BadRequest(new { mensagem = "Nenhum holerite para publicar." });
+        if (l.Any(i => i.Paginas is null || i.Paginas.Count == 0) || l.SelectMany(i => i.Paginas).GroupBy(p => p).Any(g => g.Count() > 1)) return BadRequest(new { mensagem = "Página repetida ou inválida." });
+        var pessoas = (await Clt(empresaId, false, ct)).ToDictionary(p => p.Id);
+        if (l.Any(i => !pessoas.ContainsKey(i.UsuarioId))) return BadRequest(new { mensagem = "Funcionária inválida." });
+        var comConta = l.Where(i => i.Acao is "criar" or "atualizar").ToList();
+        if (comConta.Any(i => i.Liquido is null or <= 0)) return BadRequest(new { mensagem = "Há conta sem valor líquido. Preencha o valor ou marque \"Não mexer\"." });
+        if (comConta.GroupBy(i => i.UsuarioId).Any(g => g.Count() > 1)) return BadRequest(new { mensagem = "A mesma funcionária tem duas linhas com conta a pagar. Deixe só uma." });
+        if (comConta.Any(i => i.Acao == "criar") && vencimento is null) return BadRequest(new { mensagem = "Informe o vencimento das contas novas." });
+
+        byte[] bytes;
+        using (var ms = new MemoryStream()) { await arquivo.CopyToAsync(ms, ct); bytes = ms.ToArray(); }
+        var gravados = new List<string>(); var substituidos = new List<string>();
+        int publicados = 0, criadas = 0, atualizadas = 0, canceladas = 0;
+        try
+        {
+            using var origem = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(bytes), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+            if (l.SelectMany(i => i.Paginas).Any(p => p < 1 || p > origem.PageCount)) return BadRequest(new { mensagem = "Página inexistente no PDF." });
+            foreach (var g in l.Where(i => i.Publicar).GroupBy(i => i.UsuarioId))
+            {
+                using var doc = new PdfSharp.Pdf.PdfDocument();
+                foreach (var p in g.SelectMany(i => i.Paginas).Order()) doc.AddPage(origem.Pages[p - 1]);
+                using var ms = new MemoryStream(); doc.Save(ms, false); var b = ms.ToArray();
+                var nome = $"{Guid.NewGuid():N}.pdf"; var cam = Path.Combine(Pasta("holerites"), nome);
+                await System.IO.File.WriteAllBytesAsync(cam, b, ct); gravados.Add(cam);
+                // Reenvio: troca o que ela ainda não confirmou (o confirmado fica guardado)
+                var ant = await db.Holerites.Where(h => h.EmpresaId == empresaId && h.UsuarioId == g.Key && h.Ano == ano && h.Mes == mes && h.Tipo == tipo && h.CienteEm == null).ToListAsync(ct);
+                substituidos.AddRange(ant.Select(h => Path.Combine(Pasta("holerites"), h.Arquivo))); db.Holerites.RemoveRange(ant);
+                var orig = $"{tipo} {mes:00}-{ano} - {pessoas[g.Key].Nome}"; if (orig.Length > 180) orig = orig[..180];
+                db.Holerites.Add(new Holerite { EmpresaId = empresaId, UsuarioId = g.Key, Ano = ano, Mes = mes, Tipo = tipo, Arquivo = nome, ArquivoNome = orig + ".pdf", ArquivoHash = RhUtil.Sha(b) });
+                publicados++;
+            }
+            foreach (var i in comConta)
+            {
+                var c = pessoas[i.UsuarioId]; var valor = RhUtil.R(i.Liquido!.Value);
+                if (i.Acao == "atualizar")
+                {
+                    var lf = await db.LancamentosFinanceiros.FirstOrDefaultAsync(x => x.Id == i.ContaId && x.EmpresaId == empresaId && x.ColaboradorId == i.UsuarioId
+                        && x.Tipo == TipoLancamento.ContaPagar && x.Status == StatusLancamento.EmAberto, ct);
+                    if (lf is null) { Limpar(gravados); return BadRequest(new { mensagem = $"A conta de {c.Nome} não está mais em aberto. Leia o PDF de novo." }); }
+                    if (lf.ValorOriginal != valor)
+                    {
+                        var obs = $"Valor do holerite {mes:00}/{ano} (antes R$ {lf.ValorOriginal:N2}). {lf.Observacao}".Trim();
+                        lf.Editar(lf.Descricao, valor, lf.DataVencimento, obs.Length > 480 ? obs[..480] : obs); atualizadas++;
+                    }
+                    continue;
+                }
+                var venc = vencimento!.Value.Date;
+                var desc = tipo switch
+                {
+                    "Mensal" => $"Salário {venc:MM/yyyy} — {c.Nome}",
+                    "13º 1ª parcela" or "13º 2ª parcela" => $"{Desc13} {tipo[4..]} {ano} — {c.Nome}",
+                    _ => $"{tipo} {mes:00}/{ano} — {c.Nome}",
+                };
+                if (await db.LancamentosFinanceiros.AnyAsync(x => x.EmpresaId == empresaId && x.ColaboradorId == i.UsuarioId && x.Descricao == desc && x.Status != StatusLancamento.Cancelado, ct))
+                { Limpar(gravados); return BadRequest(new { mensagem = $"Já existe a conta \"{desc}\". Leia o PDF de novo." }); }
+                var n = LancamentoFinanceiro.Criar(empresaId, TipoLancamento.ContaPagar, desc, valor, venc,
+                    documentoOrigem: $"HOLERITE {ano}-{mes:00}", colaboradorId: c.Id, localEstoqueId: c.Loja);
+                n.DefinirClassificacao("Pessoas", c.Nome, $"Valor líquido do holerite do contador ({mes:00}/{ano}).");
+                db.LancamentosFinanceiros.Add(n); criadas++;
+            }
+            // Como no lançamento da 2ª parcela: o valor real substitui a provisão de 13º ainda em aberto
+            if (tipo == "13º 2ª parcela" && comConta.Count > 0)
+                foreach (var pv in await db.LancamentosFinanceiros.Where(x => x.EmpresaId == empresaId && x.Descricao.StartsWith("Provisão 13º salário")
+                    && x.Status == StatusLancamento.EmAberto && x.DataVencimento.Year == ano).ToListAsync(ct)) { pv.Cancelar(); canceladas++; }
+            await db.SaveChangesAsync(ct);
+        }
+        catch { Limpar(gravados); throw; }
+        Limpar(substituidos);
+        return Ok(new { publicados, criadas, atualizadas, provisoesCanceladas = canceladas });
+
+        static void Limpar(List<string> arqs) { foreach (var a in arqs) try { System.IO.File.Delete(a); } catch { /* ignora */ } }
+    }
+
     [HttpDelete("holerites/{id:guid}")]
     public async Task<IActionResult> ExcluirHolerite(Guid id, CancellationToken ct)
     {

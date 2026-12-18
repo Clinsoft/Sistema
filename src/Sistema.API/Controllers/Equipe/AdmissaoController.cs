@@ -98,9 +98,13 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         var ids = lista.Select(p => p.Id).ToList();
         var docs = await db.AdmissoesDocumento.AsNoTracking().Where(d => ids.Contains(d.ProcessoId))
             .GroupBy(d => d.ProcessoId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var comAso = (await db.AdmissoesDocumento.AsNoTracking()
+            .Where(d => ids.Contains(d.ProcessoId) && d.Tipo == "ASO (exame admissional)").Select(d => d.ProcessoId).ToListAsync(ct)).ToHashSet();
         return Ok(lista.Select(p => new
         {
             p.Id, p.Codigo, p.Nome, p.Celular, p.Cargo, p.Etapa, p.AguardandoQuem, p.DataAdmissao, p.DataLimite,
+            p.ExameData, p.ExameApto,
+            temAso = comAso.Contains(p.Id),
             p.CriadoEm, atualizadoEm = p.AtualizadoEm ?? p.CriadoEm, p.FinalizadoEm, p.CanceladoPor, p.ConviteEnviadoEm,
             loja = lojas.GetValueOrDefault(p.LocalEstoqueId), documentos = docs.GetValueOrDefault(p.Id),
         }));

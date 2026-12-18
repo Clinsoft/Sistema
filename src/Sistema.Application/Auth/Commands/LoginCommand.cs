@@ -36,7 +36,7 @@ public class LoginHandler(IUsuarioRepository repo, IJwtTokenService jwt, IUnitOf
         repo.Atualizar(usuario);
         await uow.SalvarAsync(ct);
 
-        var deveTrocar = cmd.Senha == usuario.SenhaPadrao();
+        var deveTrocar = usuario.DeveTrocarSenha(cmd.Senha);
         var token = jwt.GerarToken(usuario, deveTrocar);
         return new LoginResult(token, usuario.Nome, usuario.Perfil ?? "", jwt.Expiracao, usuario.EmpresaId, usuario.Id, usuario.LocalEstoqueId, deveTrocar);
     }

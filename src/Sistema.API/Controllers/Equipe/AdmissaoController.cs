@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Sistema.Domain.Cadastros.Entities;
 using Sistema.Domain.Equipe.Entities;
 using Sistema.Infrastructure.Data;
 using Sistema.Infrastructure.Services;
@@ -264,10 +265,12 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         var p = await db.AdmissoesProcesso.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (p is null) return NotFound();
         if (!p.Aberto) return BadRequest(new { mensagem = "Processo já finalizado." });
+        string? colaborador = null;
         if (r.Etapa == AdmissaoProcesso.EtConcluido)
         {
             if (p.TermosAceitosEm is null) return BadRequest(new { mensagem = "A candidata ainda não aceitou os termos." });
             p.Concluir(NomeUsuario);
+            colaborador = await GarantirColaborador(p, ct);
         }
         else if (AdmissaoProcesso.Etapas.Contains(r.Etapa) && r.Etapa != AdmissaoProcesso.EtCancelado)
         {
@@ -277,7 +280,30 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         }
         else return BadRequest(new { mensagem = "Etapa inválida." });
         await db.SaveChangesAsync(ct);
-        return Ok();
+        return Ok(new { colaborador });
+    }
+
+    /// <summary>
+    /// Admissão concluída → cadastro em Colaboradores (sem login: a senha é o gestor quem define).
+    /// Retorna "criado", "reativado" (readmissão, mesmo CPF) ou "existente".
+    /// </summary>
+    private async Task<string> GarantirColaborador(AdmissaoProcesso p, CancellationToken ct)
+    {
+        var cpf = new string(p.Cpf.Where(char.IsDigit).ToArray());
+        var iguais = (await db.Usuarios.Where(u => u.EmpresaId == p.EmpresaId && u.Cpf != null).ToListAsync(ct))
+            .Where(u => new string(u.Cpf!.Where(char.IsDigit).ToArray()) == cpf).ToList();
+        if (iguais.Any(u => u.Ativo)) return "existente";
+        if (iguais.FirstOrDefault() is { } antigo)
+        {
+            var obs = $"{antigo.Observacao}\nReadmissão em {p.DataAdmissao:dd/MM/yyyy} (admissão anterior: {antigo.DataAdmissao:dd/MM/yyyy}).".Trim();
+            antigo.EditarDadosColaborador(p.Nome, cpf, p.Celular, p.Cargo, p.Salario, p.DataAdmissao, obs.Length > 500 ? obs[^500..] : obs);
+            antigo.DefinirUnidade(p.LocalEstoqueId); antigo.RevogarAcesso(); antigo.Reativar();
+            return "reativado";
+        }
+        var novo = Usuario.CriarColaborador(p.EmpresaId, p.Nome, cpf, p.Celular, p.Cargo, p.Salario, p.DataAdmissao);
+        novo.DefinirUnidade(p.LocalEstoqueId);
+        db.Usuarios.Add(novo);
+        return "criado";
     }
 
     [HttpPost("{id:guid}/devolver")]

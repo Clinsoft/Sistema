@@ -105,6 +105,9 @@
             </template>
           </v-alert>
 
+          <v-alert v-if="det.processo.etapa === 'Aprovacao'" type="info" variant="tonal" class="mb-3">
+            Ao clicar em <b>Aprovar e concluir</b>, o cadastro em <b>Colaboradores</b> é criado com estes dados. Confira antes a <b>data de admissão ({{ br(det.processo.dataAdmissao) }})</b>: ela precisa ser a do registro, que deve ser feito até o dia anterior ao início.
+          </v-alert>
           <v-expansion-panels class="mb-3" variant="accordion">
             <v-expansion-panel title="Checklist de implantação (antes da 1ª contratação)">
               <v-expansion-panel-text>
@@ -380,7 +383,13 @@ async function mover(etapa: string) {
   await gravarPendente()
   // nome sugerido (do último contrato) ainda não gravado neste processo
   if (!p.termosAceitosEm && !p.representante && docForm.value.representante) await gravarDoc()
-  await api.post(`/admissao/${det.value.processo.id}/avancar`, { etapa }); notif.ok('Processo atualizado.'); await recarregar()
+  const r = (await api.post(`/admissao/${det.value.processo.id}/avancar`, { etapa })).data
+  const fim: Record<string, string> = {
+    criado: 'Admissão concluída e colaborador cadastrado. Falta criar o login em RH → Colaboradores.',
+    reativado: 'Admissão concluída e cadastro antigo reativado (readmissão). Falta criar o login em RH → Colaboradores.',
+    existente: 'Admissão concluída. Já existe um colaborador ativo com este CPF — confira os dados em RH → Colaboradores.',
+  }
+  notif.ok(fim[r?.colaborador] ?? 'Processo atualizado.'); await recarregar()
 }
 async function devolver() {
   const motivo = prompt('O que a candidata precisa corrigir?'); if (!motivo) return

@@ -46,6 +46,9 @@
                 </td>
                 <td style="min-width: 280px">
                   <v-select v-model="l.conta" :items="opcoes(l)" density="compact" hide-details variant="plain" :disabled="!l.usuarioId" />
+                  <div v-if="contaAtual(l)" class="text-caption" :class="contaAtual(l).valor === num(l.valor) ? 'text-medium-emphasis' : 'text-orange font-weight-bold'">
+                    {{ contaAtual(l).valor === num(l.valor) ? `R$ ${brl(contaAtual(l).valor)} — valor já está certo` : `R$ ${brl(contaAtual(l).valor)} → R$ ${brl(num(l.valor))}` }}
+                  </div>
                   <div v-for="c in contasDe(l).filter(c => !c.aberta)" :key="c.id" class="text-caption text-medium-emphasis">Já baixada: {{ c.descricao }} · R$ {{ brl(c.valor) }}</div>
                 </td>
               </tr>
@@ -98,9 +101,10 @@ const itens = computed(() => linhas.value.filter(l => l.usuarioId).map(l => ({
 const total = computed(() => itens.value.filter(i => i.acao !== 'nada').reduce((s, i) => s + (i.liquido ?? 0), 0))
 
 const contasDe = (l: any) => contas.value.filter(c => c.usuarioId === l.usuarioId)
+const contaAtual = (l: any) => contas.value.find(c => c.id === l.conta)
 const publicado = (l: any) => publicados.value.find(p => p.usuarioId === l.usuarioId)
 const opcoes = (l: any) => [
-  ...contasDe(l).filter(c => c.aberta).map(c => ({ value: c.id, title: `Atualizar: ${c.descricao.split(' — ')[0]} (hoje R$ ${brl(c.valor)})` })),
+  ...contasDe(l).filter(c => c.aberta).map(c => ({ value: c.id, title: `Atualizar: ${c.descricao.split(' — ')[0]}` })),
   { value: 'criar', title: 'Criar conta nova' }, { value: 'nada', title: 'Não mexer' },
 ]
 function sugerir(l: any) {

@@ -8,7 +8,7 @@ using Sistema.Infrastructure.Services;
 namespace Sistema.Infrastructure.Jobs;
 
 /// <summary>
-/// Envia o RESUMO DO DIA para o WhatsApp do gestor (número configurado). Roda ~21h05,
+/// Envia o RESUMO DO DIA para o WhatsApp do gestor (número configurado). Roda ~21h15,
 /// para acompanhar o fechamento. Separa as VENDAS por unidade (loja) numa linha só e
 /// mostra o financeiro do dia (a pagar/a receber) da empresa.
 /// Usa o template "resumo_lojas_gestor" (5 params); se ele ainda não estiver aprovado,

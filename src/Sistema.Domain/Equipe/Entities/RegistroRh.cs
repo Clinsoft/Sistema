@@ -41,10 +41,14 @@ public class FichaColaborador : Entity
     public string? Rg { get; private set; }
     public bool UsaValeTransporte { get; private set; }
     public decimal ValeTransporteDia { get; private set; }   // custo diário (ida + volta)
+    /// <summary>Quando o gestor tirou a pessoa do aviso "desativadas sem checklist".</summary>
+    public DateTime? ChecklistDispensadoEm { get; private set; }
 
     private FichaColaborador() { }
 
     public static FichaColaborador Criar(Guid empresaId, Guid usuarioId) => new() { EmpresaId = empresaId, UsuarioId = usuarioId };
+
+    public void DispensarChecklist() { ChecklistDispensadoEm = DateTime.UtcNow; AtualizadoEm = DateTime.UtcNow; }
 
     /// <summary>Completa RG/nascimento sem apagar o que já existe (vazio não sobrescreve).</summary>
     public void Identificar(string? rg, DateTime? nascimento)

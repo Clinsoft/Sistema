@@ -317,6 +317,8 @@ public class RhController(SistemaDbContext db) : ControllerBase
                 "Prazo de 10 dias, antecipado se cair em fim de semana ou feriado. Depois de pagar, marque em RH → Desligamentos.", prazo.ToString("yyyy-MM-dd"), d, null));
         }
         var comCk = await db.ChecklistsDesligamento.AsNoTracking().Where(c => c.EmpresaId == empresaId).Select(c => c.UsuarioId).ToListAsync(ct);
+        var dispensadoDesde = DateTime.UtcNow.AddDays(-60);
+        comCk.AddRange(await db.FichasColaborador.AsNoTracking().Where(f => f.EmpresaId == empresaId && f.ChecklistDispensadoEm >= dispensadoDesde).Select(f => f.UsuarioId).ToListAsync(ct));
         foreach (var u in inativos.Where(x => !EhSocio(x.Cargo) && !comCk.Contains(x.Id)))
             lista.Add(new("desligamento", "atencao", u.Id, u.Nome, NomeLoja(u.LocalEstoqueId), "Desligamento sem checklist",
                 "Abra o checklist em RH → Desligamentos para não esquecer devolução de uniforme, acessos e guias.", null, null, null));

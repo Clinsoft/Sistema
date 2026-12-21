@@ -19,9 +19,20 @@ public class WhatsAppDisparoJob(
     WhatsAppCloudApiService whatsApp,
     ILogger<WhatsAppDisparoJob> logger)
 {
-    // Promoções em massa são SEMANAIS (não diárias): a Meta bloqueia marketing repetido
-    // no mesmo cliente (cap 131049) e pode penalizar o número. Dispara só neste dia.
-    private const DayOfWeek DiaPromocaoSemanal = DayOfWeek.Thursday;
+    // Promoções em massa saem de 15 EM 15 DIAS, na quinta, contando desta data. Cada mensagem
+    // de marketing entregue é cobrada pela Meta (e repetir demais cai no cap 131049).
+    private static readonly DateTime PrimeiraQuintaPromocao = new(2026, 12, 24);
+    private const int IntervaloPromocaoDias = 14;
+
+    // Só recebe promoção quem comprou neste período: quem está parado há mais tempo quase
+    // não volta pela mensagem (1,7% contra 4,8%) e era mais da metade do custo.
+    private const int DiasClienteAtivo = 90;
+
+    public static bool EhDiaDePromocao(DateTime dia)
+    {
+        var dias = (dia.Date - PrimeiraQuintaPromocao).Days;
+        return dias >= 0 && dias % IntervaloPromocaoDias == 0;
+    }
 
     [AutomaticRetry(Attempts = 2)]
     public async Task ExecutarAsync()
@@ -62,9 +73,9 @@ public class WhatsAppDisparoJob(
             if (cfg.EnviarAniversario)
                 await DispararAniversariantes(cfg.EmpresaId, nomeEmpresa, cfg, localEstoqueId, ehMatriz);
 
-            // Promoção: SEMANAL (só no dia definido). Junta o máximo de ofertas ativas
+            // Promoção: QUINZENAL (ver EhDiaDePromocao). Junta o máximo de ofertas ativas
             // da fase laranja daquela loja numa única mensagem de texto (multi-linha).
-            if (cfg.EnviarPromocoes && DateTime.Today.DayOfWeek == DiaPromocaoSemanal)
+            if (cfg.EnviarPromocoes && EhDiaDePromocao(DateTime.Today))
                 await DispararPromocoes(cfg.EmpresaId, nomeEmpresa, cfg, localEstoqueId, ehMatriz);
 
             if (cfg.EnviarNovidades)
@@ -131,7 +142,8 @@ public class WhatsAppDisparoJob(
     /// <summary>
     /// Envia promoções de produtos com validade próxima.
     /// Usa as ArteMarketing criadas hoje pelo ValidadeJob (tipo "Feed", com dados de promoção).
-    /// Envia uma mensagem por produto em promoção para TODOS os clientes ativos com telefone.
+    /// Envia uma única mensagem com a lista, só para clientes que compraram nos últimos
+    /// DiasClienteAtivo dias (vale também para o disparo manual de promoção).
     /// Para evitar spam: no máximo 1 disparo de promoção por dia para o mesmo cliente.
     /// </summary>
     private async Task DispararPromocoes(Guid empresaId, string nomeEmpresa,
@@ -236,9 +248,13 @@ public class WhatsAppDisparoJob(
         var jaEnviados = forcar
             ? new List<Guid?>()
             : await JaEnviadosHoje(empresaId, TipoDisparoWhatsApp.Promocao);
+        var comprouDesde = DateTime.UtcNow.AddDays(-DiasClienteAtivo);
         var clientes = await db.Clientes.AsNoTracking()
             .Where(c => c.EmpresaId == empresaId
                      && c.Ativo
+                     && db.Vendas.Any(v => v.EmpresaId == empresaId && v.ClienteId == c.Id
+                                        && v.Status == Sistema.Domain.Vendas.Entities.StatusVenda.Finalizada
+                                        && v.CriadoEm >= comprouDesde)
                      && !string.IsNullOrEmpty(c.Telefone)
                      && !jaEnviados.Contains(c.Id)
                      && (localEstoqueId == null

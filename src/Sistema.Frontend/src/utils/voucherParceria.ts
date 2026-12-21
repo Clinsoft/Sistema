@@ -4,8 +4,13 @@
  */
 
 export const VOUCHER_PADRAO = '/vouchers/parceria-ultra.jpg'
-/** Mesma arte, sem a marca de um parceiro específico. */
-export const VOUCHER_SEM_MARCA = '/vouchers/parceria-ecogranel.jpg'
+/** Artes prontas. As "Só EcoGranel" não têm marca de parceiro e mudam só o endereço de retirada. */
+export const VOUCHERS = [
+  { v: VOUCHER_PADRAO, t: 'Com a Ultra – Rio Claro' },
+  { v: '/vouchers/parceria-ecogranel.jpg', t: 'Só EcoGranel – Rio Claro' },
+  { v: '/vouchers/parceria-ecogranel-aracatuba.jpg', t: 'Só EcoGranel – Araçatuba' },
+  { v: '/vouchers/parceria-ecogranel-duas-lojas.jpg', t: 'Só EcoGranel – as duas lojas' },
+]
 
 const W = 100   // mm
 const H = 146   // mm (2 × 146 + 2 de vão cabe nos 297 mm do A4)

@@ -19,6 +19,22 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
         Guid.TryParse(User.FindFirst("sub")?.Value
             ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : Guid.Empty;
 
+    /// <summary>Convenção coletiva: não pode trabalhar dois domingos seguidos. Avisa os pares que tocam o período.</summary>
+    private async Task<List<string>> DomingosSeguidos(Guid empresaId, List<Guid> usuarios, DateTime ini, DateTime fim, CancellationToken ct)
+    {
+        var de = ini.Date.AddDays(-7); var ate = fim.Date.AddDays(7);
+        var trab = (await (from e in db.EscalasDia.AsNoTracking()
+                           join u in db.Usuarios.AsNoTracking() on e.UsuarioId equals u.Id
+                           where e.EmpresaId == empresaId && usuarios.Contains(e.UsuarioId) && e.Tipo == "Trabalho" && e.Data >= de && e.Data <= ate
+                           select new { e.UsuarioId, u.Nome, e.Data }).ToListAsync(ct))
+            .Where(e => e.Data.DayOfWeek == DayOfWeek.Sunday).ToList();
+        var chaves = trab.Select(t => (t.UsuarioId, t.Data.Date)).ToHashSet();
+        return trab.Where(t => chaves.Contains((t.UsuarioId, t.Data.Date.AddDays(7)))
+                && (t.Data.Date >= ini.Date || t.Data.Date.AddDays(7) <= fim.Date))
+            .OrderBy(t => t.Data).ThenBy(t => t.Nome)
+            .Select(t => $"{t.Nome} está em dois domingos seguidos: {t.Data:dd/MM} e {t.Data.AddDays(7):dd/MM}. A convenção não permite.").Distinct().ToList();
+    }
+
     /// <summary>Escala da loja no período: colaboradores (da loja + quem tem dia lançado) e os dias.</summary>
     [HttpGet]
     public async Task<IActionResult> Listar([FromQuery] Guid empresaId, [FromQuery] Guid localEstoqueId,
@@ -40,6 +56,7 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
         return Ok(new
         {
             colaboradores,
+            domingosSeguidos = await DomingosSeguidos(empresaId, colaboradores.Select(c => c.Id).ToList(), ini, f, ct),
             tarefas = tarefas.Select(t => new { inicioSemana = t.Inicio.ToString("yyyy-MM-dd"), tarefa = "Abastecimento", t.UsuarioId, t.Auto }),
             dias = dias.Select(d => new { d.UsuarioId, data = d.data.ToString("yyyy-MM-dd"), d.Tipo, d.Horario, d.Observacao, d.atestadoNome })
         });
@@ -294,7 +311,11 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
             salvos++;
         }
         await db.SaveChangesAsync(ct);
-        return Ok(new { salvos });
+        // só confere quando algum domingo mudou para trabalho
+        var domingos = req.Dias.Where(d => d.Tipo == "Trabalho" && d.Data.DayOfWeek == DayOfWeek.Sunday).ToList();
+        List<string> avisos = domingos.Count == 0 ? []
+            : await DomingosSeguidos(req.EmpresaId, domingos.Select(d => d.UsuarioId).Distinct().ToList(), domingos.Min(d => d.Data), domingos.Max(d => d.Data), ct);
+        return Ok(new { salvos, avisos });
     }
 
     /// <summary>Faltas e atestados no período (RH). localEstoqueId opcional = todas as lojas.</summary>

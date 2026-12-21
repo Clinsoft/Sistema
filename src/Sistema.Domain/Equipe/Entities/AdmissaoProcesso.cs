@@ -94,6 +94,19 @@ public class AdmissaoProcesso : Entity
         Tocar();
     }
 
+    /// <summary>RG e nascimento informados pelo gestor: já aparecem no link da candidata, sem marcar os dados como enviados.</summary>
+    public void PreencherIdentificacao(string? rg, DateTime? nascimento)
+    {
+        if (TermosAceitosEm is not null || (string.IsNullOrWhiteSpace(rg) && nascimento is null)) return;
+        System.Text.Json.Nodes.JsonObject d;
+        try { d = System.Text.Json.Nodes.JsonNode.Parse(DadosJson ?? "{}") as System.Text.Json.Nodes.JsonObject ?? new(); }
+        catch (System.Text.Json.JsonException) { return; }   // não apaga o que a candidata preencheu
+        if (!string.IsNullOrWhiteSpace(rg)) d["rg"] = rg.Trim();
+        if (nascimento is not null) d["dataNascimento"] = nascimento.Value.ToString("yyyy-MM-dd");
+        DadosJson = d.ToJsonString();
+        Tocar();
+    }
+
     /// <summary>Gestor conferiu os dados/documentos → vai para o exame.</summary>
     public void AvancarPara(string etapa)
     {

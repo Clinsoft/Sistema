@@ -89,6 +89,33 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
             loja = c.Loja is Guid g && lojas.TryGetValue(g, out var n) ? n : null, localEstoqueId = c.Loja }));
     }
 
+    /// <summary>Dados da pessoa para o pedido de exame demissional: ficha do RH e, no que faltar, o que ela preencheu na admissão.</summary>
+    [HttpGet("desligamentos/pessoa/{usuarioId:guid}")]
+    public async Task<IActionResult> PessoaExame(Guid usuarioId, [FromQuery] Guid empresaId, CancellationToken ct)
+    {
+        var u = await db.Usuarios.AsNoTracking().Where(x => x.Id == usuarioId && x.EmpresaId == empresaId)
+            .Select(x => new { x.Nome, x.Cpf, x.Cargo }).FirstOrDefaultAsync(ct);
+        if (u is null) return NotFound();
+        var f = await db.FichasColaborador.AsNoTracking().FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == usuarioId, ct);
+        string? rg = f?.Rg, nasc = f?.DataNascimento?.ToString("yyyy-MM-dd");
+        if ((rg is null || nasc is null) && !string.IsNullOrEmpty(u.Cpf))
+        {
+            var json = await db.AdmissoesProcesso.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.Cpf == u.Cpf && p.DadosJson != null)
+                .OrderByDescending(p => p.CriadoEm).Select(p => p.DadosJson).FirstOrDefaultAsync(ct);
+            try
+            {
+                if (json is not null)
+                {
+                    using var d = JsonDocument.Parse(json);
+                    string? Campo(string k) => d.RootElement.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
+                    rg ??= Campo("rg"); nasc ??= Campo("dataNascimento");
+                }
+            }
+            catch (JsonException) { /* sem dados da admissão */ }
+        }
+        return Ok(new { nome = u.Nome, cpf = u.Cpf, funcao = u.Cargo, rg, dataNascimento = nasc });
+    }
+
     // ═══════════════ 1) 13º salário ═══════════════
 
     private const string Desc13 = "13º salário";
@@ -697,7 +724,8 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
         });
     }
 
-    public record ChecklistReq(Guid EmpresaId, Guid UsuarioId, DateTime? DataComunicacao, DateTime DataSaida, string? Aviso, string Motivo, Dictionary<string, bool> Itens);
+    public record ChecklistReq(Guid EmpresaId, Guid UsuarioId, DateTime? DataComunicacao, DateTime DataSaida, string? Aviso, string Motivo, Dictionary<string, bool> Itens,
+        string? Rg = null, DateTime? DataNascimento = null);
     private static readonly string[] AvisosDesligamento = ["Trabalhado", "Indenizado", "NaoCumprido", "Dispensado", "NaoSeAplica"];
 
     [HttpPut("desligamentos")]
@@ -707,6 +735,7 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
         if (com.Date > RhUtil.HojeBr) return BadRequest(new { mensagem = "O dia do pedido/dispensa não pode ser no futuro." });
         if (r.DataSaida.Date < com.Date) return BadRequest(new { mensagem = "O último dia de trabalho não pode ser antes do pedido/dispensa." });
         if (!AvisosDesligamento.Contains(r.Aviso)) return BadRequest(new { mensagem = "Informe como fica o aviso prévio." });
+        if (r.Rg?.Trim().Length > 20) return BadRequest(new { mensagem = "RG inválido." });
         var pessoa = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == r.UsuarioId && u.EmpresaId == r.EmpresaId, ct);
         if (pessoa is null) return BadRequest(new { mensagem = "Colaboradora não encontrada." });
         if (pessoa.DataAdmissao is DateTime ad && com.Date < ad.Date) return BadRequest(new { mensagem = $"A data é anterior à admissão ({ad:dd/MM/yyyy})." });
@@ -719,6 +748,12 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
         itens["acessoSistema"] = desativado;
         c.ItensJson = JsonSerializer.Serialize(itens);
         c.Concluido = itens.Values.All(v => v);
+        if (!string.IsNullOrWhiteSpace(r.Rg) || r.DataNascimento is not null)
+        {
+            var f = await db.FichasColaborador.FirstOrDefaultAsync(x => x.EmpresaId == r.EmpresaId && x.UsuarioId == r.UsuarioId, ct);
+            if (f is null) { f = FichaColaborador.Criar(r.EmpresaId, r.UsuarioId); db.FichasColaborador.Add(f); }
+            f.Identificar(r.Rg, r.DataNascimento);
+        }
         await db.SaveChangesAsync(ct);
         return Ok(new { c.Id, c.Concluido, diasRemovidos = removidos, desativado });
     }

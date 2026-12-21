@@ -179,6 +179,7 @@ public class FichaColaboradorConfiguration : IEntityTypeConfiguration<FichaColab
     {
         b.ToTable("FichasColaborador");
         b.HasKey(x => x.Id);
+        b.Property(x => x.Rg).HasMaxLength(20);
         b.Property(x => x.DataNascimento).HasColumnType("date");
         b.Property(x => x.ValeTransporteDia).HasPrecision(10, 2);
         b.HasIndex(x => new { x.EmpresaId, x.UsuarioId }).IsUnique();

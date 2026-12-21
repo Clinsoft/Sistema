@@ -38,6 +38,10 @@
           <div class="sec">Dados do candidato</div>
           <v-text-field v-model="form.cpf" label="CPF*" v-bind="fd" />
           <v-text-field v-model="form.nome" label="Nome completo*" v-bind="fd" />
+          <div class="d-flex ga-2">
+            <v-text-field v-model="form.rg" label="RG" maxlength="20" v-bind="fd" />
+            <v-text-field v-model="form.dataNascimento" label="Data de nascimento" type="date" v-bind="fd" />
+          </div>
           <div class="sec">Informações de contato</div>
           <v-text-field v-model="form.celular" label="Celular* (DDD + número)" v-bind="fd" />
           <v-text-field v-model="form.email" label="E-mail" v-bind="fd" />
@@ -52,6 +56,9 @@
           <div class="d-flex ga-2 align-center">
             <v-select v-model="form.periodoExperiencia" :items="['45+45','30+60','90','Sem experiência']" label="Período de experiência" v-bind="fd" />
             <v-switch v-model="form.comissionado" label="Comissionado?" color="green" hide-details density="compact" />
+          </div>
+          <div v-if="lojaPedeExame(nomeLoja(form.localEstoqueId)) && (!form.rg || !form.dataNascimento)" class="text-caption text-medium-emphasis">
+            Preencha RG e nascimento para já sair a mensagem do exame admissional para a Segurança do Trabalho.
           </div>
         </v-card-text>
         <v-card-actions>
@@ -84,6 +91,8 @@
           <div v-if="aberto" class="text-caption text-medium-emphasis mb-3" style="word-break: break-all">Link da candidata: <a :href="linkDe()" target="_blank">{{ linkDe() }}</a></div>
           <v-alert v-if="det.processo.motivo && det.processo.etapa !== 'Concluido'" density="compact" variant="tonal"
             :type="det.processo.etapa === 'Cancelado' ? 'error' : 'warning'" class="mb-3">{{ det.processo.motivo }}</v-alert>
+
+          <PedidoExame v-if="mostraPedidoExame" :pessoa="pessoaExame" tipo="Admissional" />
 
           <v-alert v-if="det.processo.etapa === 'ExameAdmissional'" variant="tonal" class="mb-3" :type="asoDoc || det.processo.exameApto === true ? 'success' : 'info'">
             <template v-if="det.processo.exameApto === true">Resultado <b>Apto</b>. Clique em <b>Apto → Termos</b>, no rodapé, para liberar o contrato no link.</template>
@@ -220,6 +229,8 @@ import { ref, computed, onMounted } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
+import PedidoExame from './PedidoExame.vue'
+import { lojaPedeExame } from './mensagemExame'
 
 const auth = useAuthStore()
 const notif = useNotifStore()
@@ -258,6 +269,13 @@ const camposDados: [string, string][] = [['dataNascimento', 'Nascimento'], ['sex
 
 const doCol = (k: string) => lista.value.filter(x => x.etapa === k && (!busca.value || x.nome.toLowerCase().includes(busca.value.toLowerCase())))
 const asoDoc = computed(() => det.value?.documentos?.find((x: any) => x.tipo === 'ASO (exame admissional)') ?? null)
+const nomeLoja = (id?: string | null) => auth.lojas.find(l => l.id === id)?.nome
+const dadosCand = computed(() => { try { return JSON.parse(det.value?.processo?.dadosJson || '{}') ?? {} } catch { return {} } })
+const pessoaExame = computed(() => { const p = det.value.processo
+  return { nome: p.nome, cpf: p.cpf, funcao: p.cargo, rg: dadosCand.value.rg, nascimento: dadosCand.value.dataNascimento } })
+// Araçatuba: até o resultado do exame sair
+const mostraPedidoExame = computed(() => { const p = det.value?.processo
+  return !!p && lojaPedeExame(nomeLoja(p.localEstoqueId)) && ['DadosColaborador', 'ExameAdmissional'].includes(p.etapa) && p.exameApto == null && !asoDoc.value })
 const procDet = computed(() => ({ ...det.value?.processo, temAso: !!asoDoc.value }))
 async function marcarApto() { exame.value.apto = true; await salvarTudo() }
 const aberto = computed(() => det.value && !['Concluido', 'Cancelado'].includes(det.value.processo.etapa))
@@ -338,13 +356,13 @@ const recarregar = async () => { await carregar(); if (det.value) await abrir(de
 
 const form = ref<any>({})
 function abrirNova() {
-  form.value = { id: null, cpf: '', nome: '', celular: '', email: '', localEstoqueId: auth.lojaAtualId ?? auth.lojas[0]?.id, cargo: 'Atendente',
+  form.value = { id: null, cpf: '', nome: '', rg: '', dataNascimento: '', celular: '', email: '', localEstoqueId: auth.lojaAtualId ?? auth.lojas[0]?.id, cargo: 'Atendente',
     salario: null, dataAdmissao: '', dataLimite: '', periodoExperiencia: '45+45', comissionado: false }
   dlgNova.value = true
 }
 function editar() {
   const p = det.value.processo
-  form.value = { id: p.id, cpf: p.cpf, nome: p.nome, celular: p.celular, email: p.email, localEstoqueId: p.localEstoqueId, cargo: p.cargo,
+  form.value = { id: p.id, cpf: p.cpf, nome: p.nome, rg: dadosCand.value.rg ?? '', dataNascimento: dadosCand.value.dataNascimento ?? '', celular: p.celular, email: p.email, localEstoqueId: p.localEstoqueId, cargo: p.cargo,
     salario: p.salario, dataAdmissao: p.dataAdmissao.slice(0, 10), dataLimite: p.dataLimite.slice(0, 10), periodoExperiencia: p.periodoExperiencia, comissionado: p.comissionado }
   dlgNova.value = true
 }
@@ -353,7 +371,7 @@ async function salvarNova() {
   if (!f.dataAdmissao) { notif.erro('Informe a data de admissão.'); return }
   salvando.value = true
   try {
-    const body = { ...f, empresaId: auth.empresaId, dataLimite: f.dataLimite || null, salario: Number(f.salario) || 0 }
+    const body = { ...f, empresaId: auth.empresaId, dataLimite: f.dataLimite || null, rg: f.rg || null, dataNascimento: f.dataNascimento || null, salario: Number(f.salario) || 0 }
     if (f.id) { await api.put(`/admissao/${f.id}`, body); dlgNova.value = false; await recarregar() }
     else {
       const r = await api.post('/admissao', body)

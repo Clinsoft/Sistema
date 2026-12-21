@@ -140,6 +140,7 @@
         <li>Quem fecha às 21h não abre às 8h no dia seguinte. Quem fecha no sábado não trabalha no domingo.</li>
         <li>Abastecimento e reposição: faz parte das atividades de todas; a escala só define de quem é a vez na semana (padrão: quem abre a loja), sem chefia sobre as colegas — todas se ajudam.</li>
         <li>24/12 e 31/12: loja até 18h, todas entram às 8h, almoço escalonado (sempre 2 na loja).</li>
+        <li>Domingo sim, domingo não: ninguém trabalha dois domingos seguidos (convenção coletiva). Se faltar gente, o domingo fica com menos pessoas e o sistema avisa.</li>
         <li>Domingo: pausas de 15 min em horários diferentes, a loja nunca fica sozinha.</li>
         <li>A escala do mês precisa do aceite de cada colaboradora no sistema; se for alterada, ela confirma de novo.</li>
       </ul>
@@ -355,8 +356,9 @@ const diasFolga = (uid: string) => diasSemana.value.filter(d => dia(uid, d.iso)?
 const folgasSemana = (uid: string) => diasSemana.value.filter(d => dia(uid, d.iso)?.tipo === 'Folga').length
 
 // alertas: fechou às 21h e abre às 8h no dia seguinte
+const domingosSeguidos = ref<string[]>([])
 const alertas = computed(() => {
-  const out: string[] = []
+  const out: string[] = [...domingosSeguidos.value]
   const ds = [...diasSemana.value]
   for (const c of colaboradores.value)
     for (let i = 0; i < ds.length - 1; i++) {
@@ -365,6 +367,13 @@ const alertas = computed(() => {
       if (fa.length && fb.length && fa[fa.length - 1][1] >= 21 && fb[0][0] <= 8)
         out.push(`${c.nome} fecha às 21h em ${ds[i].rotulo} e abre às 8h em ${ds[i + 1].rotulo}.`)
     }
+  // 2 folgas por semana; o feriado é descanso a mais e não conta como folga
+  for (const c of colaboradores.value) {
+    const sem = ds.map(d => dia(c.id, d.iso)?.tipo)
+    const folgas = sem.filter(t => t === 'Folga').length
+    if (sem.every(t => t === 'Trabalho' || t === 'Folga' || t === 'Feriado') && folgas < 2)
+      out.push(`${c.nome} está com ${folgas === 1 ? 'só 1 folga' : 'nenhuma folga'} na semana (feriado não conta como folga).`)
+  }
   return out
 })
 
@@ -413,6 +422,7 @@ async function carregar() {
     colaboradores.value = r.data.colaboradores
     dias.value = r.data.dias
     tarefas.value = r.data.tarefas ?? []
+    domingosSeguidos.value = r.data.domingosSeguidos ?? []
     carregarAceites()
     carregarResumo()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao carregar a escala.') }
@@ -442,15 +452,16 @@ function abrir(c: { id: string; nome: string }, d: { iso: string; semana: string
   arquivoAtestado.value = null
   dlg.value = true
 }
-async function gravar(lista: Dia[]) {
-  await api.put('/escala', { empresaId: auth.empresaId, localEstoqueId: lojaId.value, dias: lista })
+async function gravar(lista: Dia[]): Promise<string[]> {
+  const r = await api.put('/escala', { empresaId: auth.empresaId, localEstoqueId: lojaId.value, dias: lista })
+  return r.data?.avisos ?? []
 }
 async function salvarDia(limpar: boolean) {
   if (!edit.value) return
   salvando.value = true
   try {
     const e = edit.value
-    await gravar([{ usuarioId: e.usuarioId, data: e.data, tipo: limpar ? '' : e.tipo,
+    const avisos = await gravar([{ usuarioId: e.usuarioId, data: e.data, tipo: limpar ? '' : e.tipo,
       horario: e.tipo === 'Trabalho' ? e.horario : null, observacao: e.observacao }])
     const arq = Array.isArray(arquivoAtestado.value) ? arquivoAtestado.value[0] : arquivoAtestado.value
     if (!limpar && e.tipo === 'Atestado' && arq) {
@@ -460,6 +471,7 @@ async function salvarDia(limpar: boolean) {
       await api.post('/escala/atestado', fd)
       notif.ok('Atestado anexado.')
     } else if (!limpar && e.tipo === 'Atestado' && !e.atestadoNome) notif.aviso('Atestado salvo sem anexo — a colaboradora será avisada no sistema para enviar em até 48h; senão vira falta.')
+    if (avisos.length) notif.aviso(avisos.join('\n'))
     dlg.value = false
     await carregar()
   } catch (err: any) { notif.erro(err?.response?.data?.mensagem ?? 'Erro ao salvar.') }
@@ -497,7 +509,8 @@ async function gerar() {
   try {
     const r = await api.post('/escala/gerar', { empresaId: auth.empresaId, localEstoqueId: lojaId.value,
       inicio: gerarIni.value, fim: gerarFim.value })
-    notif.ok(`Escala gerada: ${r.data.dias} dias.` + (r.data.avisos?.length ? ' Atenção: ' + r.data.avisos.join(' ') : ''))
+    if (r.data.avisos?.length) notif.aviso(`Escala gerada: ${r.data.dias} dias. Atenção:\n${r.data.avisos.join('\n')}`)
+    else notif.ok(`Escala gerada: ${r.data.dias} dias.`)
     dlgGerar.value = false
     await carregar()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao gerar a escala.') }
@@ -511,8 +524,9 @@ async function copiarAnterior() {
     const r = await api.get('/escala', { params: { empresaId: auth.empresaId, localEstoqueId: lojaId.value, inicio: iso(ini), fim: iso(fim) } })
     const lista: Dia[] = (r.data.dias as Dia[]).map(d => { const x = parse(d.data); x.setDate(x.getDate() + 7); return { ...d, data: iso(x) } })
     if (!lista.length) { notif.erro('A semana anterior está vazia.'); return }
-    await gravar(lista)
-    notif.ok(`${lista.length} dia(s) copiados.`)
+    const avisos = await gravar(lista)
+    if (avisos.length) notif.aviso(`${lista.length} dia(s) copiados.\n${avisos.join('\n')}`)
+    else notif.ok(`${lista.length} dia(s) copiados.`)
     await carregar()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao copiar.') }
 }

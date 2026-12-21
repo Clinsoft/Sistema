@@ -7,9 +7,9 @@ export const VOUCHER_PADRAO = '/vouchers/parceria-ultra.jpg'
 /** Artes prontas. As "Só EcoGranel" não têm marca de parceiro e mudam só o endereço de retirada. */
 export const VOUCHERS = [
   { v: VOUCHER_PADRAO, t: 'Com a Ultra – Rio Claro' },
-  { v: '/vouchers/voucher-10off-rio-claro.jpg', t: 'Só EcoGranel – Rio Claro' },
-  { v: '/vouchers/voucher-10off-aracatuba.jpg', t: 'Só EcoGranel – Araçatuba' },
-  { v: '/vouchers/voucher-10off-duas-lojas.jpg', t: 'Só EcoGranel – as duas lojas' },
+  { v: '/vouchers/voucher-presente-rio-claro.jpg', t: 'Só EcoGranel – Rio Claro' },
+  { v: '/vouchers/voucher-presente-aracatuba.jpg', t: 'Só EcoGranel – Araçatuba' },
+  { v: '/vouchers/voucher-presente-duas-lojas.jpg', t: 'Só EcoGranel – as duas lojas' },
 ]
 
 /** Arte lembrada no navegador; se for uma arte pronta que saiu da lista, usa a equivalente nova. */

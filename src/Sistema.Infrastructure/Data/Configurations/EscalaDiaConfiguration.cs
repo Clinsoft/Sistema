@@ -360,6 +360,8 @@ public class ChecklistDesligamentoConfiguration : IEntityTypeConfiguration<Check
     public void Configure(EntityTypeBuilder<ChecklistDesligamento> b)
     {
         b.ToTable("ChecklistsDesligamento"); b.HasKey(x => x.Id); b.Property(x => x.DataSaida).HasColumnType("date"); b.Property(x => x.Motivo).HasMaxLength(40);
+        b.Property(x => x.DataComunicacao).HasColumnType("date"); b.Property(x => x.Aviso).HasMaxLength(20);
+        b.Property(x => x.Arquivo).HasMaxLength(80); b.Property(x => x.ArquivoNome).HasMaxLength(200);
         b.HasIndex(x => new { x.EmpresaId, x.UsuarioId }).IsUnique(); b.Ignore(x => x.DomainEvents);
     }
 }

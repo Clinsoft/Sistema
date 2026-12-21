@@ -185,6 +185,11 @@ RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.GerarEscalaJob>(
     job => job.ExecutarAsync(),
     "0 6 10 * *", optsBR);   // dia 10, 06:00 BRT (o job só age nos meses ímpares)
 
+RecurringJob.AddOrUpdate<Sistema.Infrastructure.Equipe.DesligamentoJob>(
+    "desligamento-aplicar",
+    job => job.ExecutarAsync(),
+    "10 0 * * *", optsBR);   // 00:10 BRT — fim do aviso trabalhado: tira o acesso e a escala
+
 RecurringJob.AddOrUpdate<Sistema.Infrastructure.Jobs.AtestadoPrazoJob>(
     "atestado-prazo",
     job => job.ExecutarAsync(),

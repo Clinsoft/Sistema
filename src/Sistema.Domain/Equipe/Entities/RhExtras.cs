@@ -77,7 +77,15 @@ public class ChecklistDesligamento : Entity
 {
     public Guid EmpresaId { get; set; }
     public Guid UsuarioId { get; set; }
+    /// <summary>Dia em que pediu demissão ou foi dispensada.</summary>
+    public DateTime? DataComunicacao { get; set; }
+    /// <summary>Último dia de trabalho (fim do contrato).</summary>
     public DateTime DataSaida { get; set; }
+    /// <summary>Trabalhado | Indenizado | NaoCumprido | Dispensado | NaoSeAplica.</summary>
+    public string? Aviso { get; set; }
+    /// <summary>Print/foto/PDF do pedido de demissão ou da dispensa.</summary>
+    public string? Arquivo { get; set; }
+    public string? ArquivoNome { get; set; }
     public string Motivo { get; set; } = "";
     public string ItensJson { get; set; } = "{}";
     public bool Concluido { get; set; }

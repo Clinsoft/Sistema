@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Sistema.Domain.Financeiro.Entities;
 using Sistema.Infrastructure.Data;
+using Sistema.Infrastructure.Equipe;
 using Sistema.Infrastructure.Jobs;
 
 namespace Sistema.API.Controllers.Equipe;
@@ -168,7 +169,10 @@ public class RescisaoController(SistemaDbContext db) : ControllerBase
         decimal multa = 0;
         if (tipo == "SemJustaCausa") multa = R(saldoFgtsEstimado * 0.40m);
         else if (tipo == "Acordo") multa = R(saldoFgtsEstimado * 0.20m);
-        var venc = saida.AddDays(10);
+        // Se o desligamento já está registrado, usa as datas dele; senão, conta da saída informada.
+        var ck = await db.ChecklistsDesligamento.AsNoTracking().FirstOrDefaultAsync(c => c.UsuarioId == u.Id, ct);
+        var iniPrazo = ck is not null && ck.DataSaida.Date == saida ? DesligamentoService.InicioPrazo(ck) : saida;
+        var venc = DesligamentoService.Prazo(iniPrazo, await DesligamentoService.Feriados(db, u.EmpresaId, u.LocalEstoqueId, ct));
         var custo = liquido + inssSaldo + inss13 + fgtsMes + multa;   // o INSS retido também sai do caixa (recolhido via guia)
 
         var direitos = tipo switch

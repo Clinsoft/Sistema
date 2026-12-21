@@ -4,6 +4,8 @@
  */
 
 export const VOUCHER_PADRAO = '/vouchers/parceria-ultra.jpg'
+/** Mesma arte, sem a marca de um parceiro específico. */
+export const VOUCHER_SEM_MARCA = '/vouchers/parceria-ecogranel.jpg'
 
 const W = 100   // mm
 const H = 146   // mm (2 × 146 + 2 de vão cabe nos 297 mm do A4)

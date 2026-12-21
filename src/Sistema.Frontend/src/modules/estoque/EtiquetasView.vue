@@ -76,10 +76,13 @@
               Imprime a <b>arte do voucher</b> como ela é, 4 por folha A4 (sulfite).
               Na impressão: <b>Margens: Nenhuma</b> e escala <b>100%</b>.
             </v-alert>
-            <v-file-input label="Trocar arte (outra parceria)" accept="image/*" variant="outlined" density="compact"
+            <v-btn-toggle :model-value="parcArte" color="primary" variant="outlined" density="compact" divided class="mb-3"
+              @update:model-value="v => { if (v) parcArte = v }">
+              <v-btn :value="VOUCHER_PADRAO" class="text-none">Com a Ultra</v-btn>
+              <v-btn :value="VOUCHER_SEM_MARCA" class="text-none">Só EcoGranel</v-btn>
+            </v-btn-toggle>
+            <v-file-input label="Usar outra arte (outra parceria)" accept="image/*" variant="outlined" density="compact"
               prepend-icon="" prepend-inner-icon="mdi-image-outline" class="mb-2" hide-details @update:model-value="carregarArteParceria" />
-            <v-btn v-if="parcArte !== VOUCHER_PADRAO" size="small" variant="text" class="mb-2 text-none"
-              @click="parcArte = VOUCHER_PADRAO">Voltar para a arte da Ultra</v-btn>
             <v-text-field v-model.number="parcFolhas" label="Quantas folhas (4 vouchers cada)" type="number" min="1"
               variant="outlined" density="compact" hide-details />
           </template>
@@ -621,7 +624,7 @@ import { useRoute } from 'vue-router'
 import { ean13Svg } from '@/utils/barcode'
 import QRCode from 'qrcode'
 import { imprimirEtiquetasKg } from '@/utils/etiquetaKg'
-import { imprimirVoucherParceria, VOUCHER_PADRAO } from '@/utils/voucherParceria'
+import { imprimirVoucherParceria, VOUCHER_PADRAO, VOUCHER_SEM_MARCA } from '@/utils/voucherParceria'
 import { FERN_PATH } from '@/utils/fernBlackFriday'
 import GuiaPassos from '@/components/GuiaPassos.vue'
 import api from '@/composables/useApi'

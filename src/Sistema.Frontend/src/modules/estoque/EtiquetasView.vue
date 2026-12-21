@@ -622,7 +622,7 @@ import { useRoute } from 'vue-router'
 import { ean13Svg } from '@/utils/barcode'
 import QRCode from 'qrcode'
 import { imprimirEtiquetasKg } from '@/utils/etiquetaKg'
-import { imprimirVoucherParceria, VOUCHER_PADRAO, VOUCHERS } from '@/utils/voucherParceria'
+import { imprimirVoucherParceria, arteValida, VOUCHER_PADRAO, VOUCHERS } from '@/utils/voucherParceria'
 import { FERN_PATH } from '@/utils/fernBlackFriday'
 import GuiaPassos from '@/components/GuiaPassos.vue'
 import api from '@/composables/useApi'
@@ -841,7 +841,7 @@ const templates = [
 
 // ── Voucher de Parceria: imprime a arte pronta (lembrada no navegador) ──
 const PARC_KEY = 'etq-voucher-parceria-arte'
-const parcArte = ref<string>((() => { try { return localStorage.getItem(PARC_KEY) || VOUCHER_PADRAO } catch { return VOUCHER_PADRAO } })())
+const parcArte = ref<string>((() => { try { return arteValida(localStorage.getItem(PARC_KEY)) } catch { return VOUCHER_PADRAO } })())
 const parcFolhas = ref(1)
 watch(parcArte, v => { try { localStorage.setItem(PARC_KEY, v) } catch { /* arte grande demais p/ guardar */ } })
 function carregarArteParceria(f: File | File[] | null) {

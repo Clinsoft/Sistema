@@ -299,10 +299,23 @@ public class RhController(SistemaDbContext db) : ControllerBase
         var cks = await (from c in db.ChecklistsDesligamento.AsNoTracking()
                          join u in db.Usuarios.AsNoTracking() on c.UsuarioId equals u.Id
                          where c.EmpresaId == empresaId && !c.Concluido
-                         select new { c.UsuarioId, u.Nome, u.LocalEstoqueId, c.DataSaida }).ToListAsync(ct);
+                         select new { c.UsuarioId, u.Nome, u.LocalEstoqueId, Ck = c }).ToListAsync(ct);
         foreach (var c in cks)
-            lista.Add(new("desligamento", "atencao", c.UsuarioId, c.Nome, NomeLoja(c.LocalEstoqueId), $"Checklist de desligamento incompleto (saída {c.DataSaida:dd/MM})",
-                "Termine os itens em RH → Desligamentos (uniforme, acessos, eSocial, guias…).", null, null, null));
+        {
+            var paga = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, bool>>(c.Ck.ItensJson)?.GetValueOrDefault("rescisaoPaga") ?? false;
+            if (paga)
+            {
+                lista.Add(new("desligamento", "atencao", c.UsuarioId, c.Nome, NomeLoja(c.LocalEstoqueId), $"Checklist de desligamento incompleto (saída {c.Ck.DataSaida:dd/MM})",
+                    "Termine os itens em RH → Desligamentos (uniforme, acessos, eSocial, guias…).", null, null, null));
+                continue;
+            }
+            var prazo = Sistema.Infrastructure.Equipe.DesligamentoService.Prazo(Sistema.Infrastructure.Equipe.DesligamentoService.InicioPrazo(c.Ck),
+                await Sistema.Infrastructure.Equipe.DesligamentoService.Feriados(db, empresaId, c.LocalEstoqueId, ct));
+            var d = (prazo - hoje).Days;
+            lista.Add(new("desligamento", d < 0 ? "vencida" : d <= 3 ? "urgente" : "atencao", c.UsuarioId, c.Nome, NomeLoja(c.LocalEstoqueId),
+                d < 0 ? $"Rescisão ATRASADA — venceu em {prazo:dd/MM}" : $"Pagar a rescisão até {prazo:dd/MM}",
+                "Prazo de 10 dias, antecipado se cair em fim de semana ou feriado. Depois de pagar, marque em RH → Desligamentos.", prazo.ToString("yyyy-MM-dd"), d, null));
+        }
         var comCk = await db.ChecklistsDesligamento.AsNoTracking().Where(c => c.EmpresaId == empresaId).Select(c => c.UsuarioId).ToListAsync(ct);
         foreach (var u in inativos.Where(x => !EhSocio(x.Cargo) && !comCk.Contains(x.Id)))
             lista.Add(new("desligamento", "atencao", u.Id, u.Nome, NomeLoja(u.LocalEstoqueId), "Desligamento sem checklist",

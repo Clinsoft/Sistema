@@ -9,6 +9,7 @@ using Sistema.Domain.Equipe.Entities;
 using Sistema.Domain.Financeiro.Entities;
 using Sistema.Domain.Vendas.Entities;
 using Sistema.Infrastructure.Data;
+using Sistema.Infrastructure.Equipe;
 using Sistema.Infrastructure.Jobs;
 
 namespace Sistema.API.Controllers.Equipe;
@@ -658,34 +659,97 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
                          join u in db.Usuarios.AsNoTracking() on c.UsuarioId equals u.Id
                          where c.EmpresaId == empresaId
                          orderby c.Concluido, c.DataSaida descending
-                         select new { c.Id, c.UsuarioId, u.Nome, u.LocalEstoqueId, u.Ativo, c.DataSaida, c.Motivo, c.ItensJson, c.Concluido }).ToListAsync(ct);
+                         select new { c.Id, c.UsuarioId, u.Nome, u.LocalEstoqueId, u.Ativo, Ck = c }).ToListAsync(ct);
         // Desativadas nos últimos 60 dias sem checklist
         var desde = DateTime.UtcNow.AddDays(-60);
         var sem = (await db.Usuarios.AsNoTracking().Where(u => u.EmpresaId == empresaId && !u.Ativo && u.Salario > 0 && u.AtualizadoEm >= desde)
                 .Select(u => new { u.Id, u.Nome, u.Cargo, u.AtualizadoEm }).ToListAsync(ct))
             .Where(u => !RhController.EhSocio(u.Cargo) && !cks.Any(c => c.UsuarioId == u.Id))
             .Select(u => new { usuarioId = u.Id, nome = u.Nome, desativadaEm = RhUtil.ParaBr(u.AtualizadoEm!.Value).ToString("yyyy-MM-dd") });
+        var hoje = RhUtil.HojeBr;
+        var feriados = await db.Feriados.AsNoTracking().Where(f => f.EmpresaId == empresaId).Select(f => new { f.Data, f.LocalEstoqueId }).ToListAsync(ct);
+        var ids = cks.Select(c => c.UsuarioId).ToList();
+        var naEscala = await db.EscalasDia.AsNoTracking().Where(e => e.EmpresaId == empresaId && ids.Contains(e.UsuarioId) && e.AtestadoArquivo == null)
+            .Select(e => new { e.UsuarioId, e.Data }).ToListAsync(ct);
+        // Dias em que a loja ficou com menos de 2 pessoas (próximos 45 dias), para quem tem desligamento aberto
+        var lojasAbertas = cks.Where(c => !c.Ck.Concluido && c.LocalEstoqueId != null).Select(c => c.LocalEstoqueId!.Value).Distinct().ToList();
+        var fimJ = hoje.AddDays(45);
+        var saidas = cks.ToDictionary(c => c.UsuarioId, c => c.Ck.DataSaida);
+        var trab = (await db.EscalasDia.AsNoTracking().Where(e => e.EmpresaId == empresaId && lojasAbertas.Contains(e.LocalEstoqueId) && e.Data >= hoje && e.Data <= fimJ)
+                .Select(e => new { e.LocalEstoqueId, e.UsuarioId, e.Data, e.Tipo }).ToListAsync(ct))
+            .Where(e => !(saidas.TryGetValue(e.UsuarioId, out var s) && e.Data > s)).ToList();
+        var poucos = trab.GroupBy(e => new { e.LocalEstoqueId, e.Data })
+            .Where(g => !g.Any(x => x.Tipo == "Feriado") && g.Count(x => x.Tipo == "Trabalho") < 2)
+            .GroupBy(g => g.Key.LocalEstoqueId).ToDictionary(g => g.Key, g => g.Select(x => x.Key.Data).OrderBy(d => d).Select(d => d.ToString("yyyy-MM-dd")).ToList());
         return Ok(new
         {
             itens = ItensDesligamento,
-            checklists = cks.Select(c => new { c.Id, c.UsuarioId, c.Nome, c.Ativo, loja = c.LocalEstoqueId is Guid g && lojas.TryGetValue(g, out var n) ? n : null,
-                dataSaida = c.DataSaida.ToString("yyyy-MM-dd"), c.Motivo, itens = JsonSerializer.Deserialize<Dictionary<string, bool>>(c.ItensJson) ?? [], c.Concluido }),
+            feriados = feriados.Select(f => new { data = f.Data.ToString("yyyy-MM-dd"), f.LocalEstoqueId }),
+            checklists = cks.Select(c => new { c.Ck.Id, c.UsuarioId, c.Nome, c.Ativo, c.LocalEstoqueId, loja = c.LocalEstoqueId is Guid g && lojas.TryGetValue(g, out var n) ? n : null,
+                dataComunicacao = c.Ck.DataComunicacao?.ToString("yyyy-MM-dd"), dataSaida = c.Ck.DataSaida.ToString("yyyy-MM-dd"), c.Ck.Aviso, c.Ck.Motivo,
+                prazo = DesligamentoService.Prazo(DesligamentoService.InicioPrazo(c.Ck),
+                    feriados.Where(f => f.LocalEstoqueId == null || f.LocalEstoqueId == c.LocalEstoqueId).Select(f => f.Data.Date).ToHashSet()).ToString("yyyy-MM-dd"),
+                temArquivo = c.Ck.Arquivo != null, c.Ck.ArquivoNome,
+                diasNaEscala = naEscala.Count(e => e.UsuarioId == c.UsuarioId && e.Data > c.Ck.DataSaida),
+                diasPoucaGente = !c.Ck.Concluido && c.LocalEstoqueId is Guid l && poucos.TryGetValue(l, out var pg) ? pg : [],
+                itens = JsonSerializer.Deserialize<Dictionary<string, bool>>(c.Ck.ItensJson) ?? [], c.Ck.Concluido }),
             semChecklist = sem,
         });
     }
 
-    public record ChecklistReq(Guid EmpresaId, Guid UsuarioId, DateTime DataSaida, string Motivo, Dictionary<string, bool> Itens);
+    public record ChecklistReq(Guid EmpresaId, Guid UsuarioId, DateTime? DataComunicacao, DateTime DataSaida, string? Aviso, string Motivo, Dictionary<string, bool> Itens);
+    private static readonly string[] AvisosDesligamento = ["Trabalhado", "Indenizado", "NaoCumprido", "Dispensado", "NaoSeAplica"];
 
     [HttpPut("desligamentos")]
     public async Task<IActionResult> SalvarChecklist([FromBody] ChecklistReq r, CancellationToken ct)
     {
+        if (r.DataComunicacao is not DateTime com) return BadRequest(new { mensagem = "Informe o dia do pedido de demissão ou da dispensa." });
+        if (com.Date > RhUtil.HojeBr) return BadRequest(new { mensagem = "O dia do pedido/dispensa não pode ser no futuro." });
+        if (r.DataSaida.Date < com.Date) return BadRequest(new { mensagem = "O último dia de trabalho não pode ser antes do pedido/dispensa." });
+        if (!AvisosDesligamento.Contains(r.Aviso)) return BadRequest(new { mensagem = "Informe como fica o aviso prévio." });
+        var pessoa = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == r.UsuarioId && u.EmpresaId == r.EmpresaId, ct);
+        if (pessoa is null) return BadRequest(new { mensagem = "Colaboradora não encontrada." });
+        if (pessoa.DataAdmissao is DateTime ad && com.Date < ad.Date) return BadRequest(new { mensagem = $"A data é anterior à admissão ({ad:dd/MM/yyyy})." });
         var c = await db.ChecklistsDesligamento.FirstOrDefaultAsync(x => x.EmpresaId == r.EmpresaId && x.UsuarioId == r.UsuarioId, ct);
         if (c is null) { c = new ChecklistDesligamento { EmpresaId = r.EmpresaId, UsuarioId = r.UsuarioId }; db.ChecklistsDesligamento.Add(c); }
         var itens = ItensDesligamento.ToDictionary(i => i, i => r.Itens?.GetValueOrDefault(i) ?? false);
-        c.DataSaida = r.DataSaida.Date; c.Motivo = r.Motivo ?? ""; c.ItensJson = JsonSerializer.Serialize(itens);
+        c.DataComunicacao = com.Date; c.Aviso = r.Aviso;
+        c.DataSaida = r.DataSaida.Date; c.Motivo = r.Motivo ?? "";
+        var (removidos, desativado) = await DesligamentoService.AplicarAsync(db, c, RhUtil.HojeBr, ct);
+        itens["acessoSistema"] = desativado;
+        c.ItensJson = JsonSerializer.Serialize(itens);
         c.Concluido = itens.Values.All(v => v);
         await db.SaveChangesAsync(ct);
-        return Ok(new { c.Concluido });
+        return Ok(new { c.Id, c.Concluido, diasRemovidos = removidos, desativado });
+    }
+
+    [HttpPost("desligamentos/{id:guid}/arquivo")]
+    [RequestSizeLimit(15_000_000)]
+    public async Task<IActionResult> ArquivoDesligamento(Guid id, IFormFile? arquivo, CancellationToken ct)
+    {
+        var c = await db.ChecklistsDesligamento.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (c is null) return NotFound();
+        if (arquivo is null || arquivo.Length == 0) return BadRequest(new { mensagem = "Escolha o print, foto ou PDF." });
+        var ext = Path.GetExtension(arquivo.FileName).ToLowerInvariant();
+        if (ext is not (".pdf" or ".jpg" or ".jpeg" or ".png" or ".webp")) return BadRequest(new { mensagem = "Envie uma imagem (print ou foto) ou PDF." });
+        var nome = $"{Guid.NewGuid():N}{ext}";
+        await using (var fs = System.IO.File.Create(Path.Combine(Pasta("desligamentos"), nome))) await arquivo.CopyToAsync(fs, ct);
+        var antigo = c.Arquivo;
+        var original = Path.GetFileName(arquivo.FileName);
+        c.Arquivo = nome; c.ArquivoNome = original.Length > 200 ? original[^200..] : original;
+        await db.SaveChangesAsync(ct);
+        if (antigo is not null) try { System.IO.File.Delete(Path.Combine(Pasta("desligamentos"), antigo)); } catch { /* ignora */ }
+        return Ok();
+    }
+
+    [HttpGet("desligamentos/{id:guid}/arquivo")]
+    public async Task<IActionResult> BaixarArquivoDesligamento(Guid id, CancellationToken ct)
+    {
+        var c = await db.ChecklistsDesligamento.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (c?.Arquivo is null) return NotFound();
+        var caminho = Path.Combine(Pasta("desligamentos"), c.Arquivo);
+        var mime = Path.GetExtension(c.Arquivo) switch { ".pdf" => "application/pdf", ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+        return System.IO.File.Exists(caminho) ? PhysicalFile(caminho, mime, c.ArquivoNome) : NotFound();
     }
 
     [HttpDelete("desligamentos/{id:guid}")]

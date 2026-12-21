@@ -50,7 +50,7 @@
       <v-card v-if="form">
         <v-card-title>Checklist de desligamento</v-card-title>
         <v-card-text>
-          <v-select v-model="form.usuarioId" :items="colaboradores" item-title="nome" item-value="id" label="Colaboradora" density="compact" :disabled="!!form.existente" />
+          <v-select v-model="form.usuarioId" :items="colaboradores" item-title="nome" item-value="id" label="Colaboradora" density="compact" :disabled="!!form.existente" @update:model-value="carregarPessoa" />
           <v-select v-model="form.motivo" :items="motivos" item-title="t" item-value="v" label="Motivo" density="compact" @update:model-value="ajustarAviso" />
           <v-text-field v-model="form.dataComunicacao" type="date" :max="hoje()" density="compact"
             :label="form.motivo === 'PedidoDemissao' ? 'Dia em que pediu demissão' : form.motivo === 'FimExperiencia' ? 'Dia em que foi avisada do fim da experiência' : form.motivo === 'Acordo' ? 'Dia do acordo' : 'Dia em que foi mandada embora'"
@@ -67,6 +67,13 @@
           <v-alert type="warning" variant="tonal" density="compact" class="mb-2 text-body-2">
             Ao salvar, sai da escala tudo depois de <b>{{ fmtD(form.dataSaida) }}</b>, e o acesso ao sistema é bloqueado {{ saidaFutura ? 'quando esse dia passar' : 'agora' }}.
           </v-alert>
+          <template v-if="pedeExame">
+            <div class="d-flex ga-2">
+              <v-text-field v-model="form.rg" label="RG" maxlength="20" density="compact" />
+              <v-text-field v-model="form.dataNascimento" label="Data de nascimento" type="date" density="compact" />
+            </div>
+            <PedidoExame :pessoa="{ ...pessoa, rg: form.rg, nascimento: form.dataNascimento }" tipo="Demissional" />
+          </template>
           <v-checkbox v-for="i in itens.filter(x => x !== 'acessoSistema')" :key="i" v-model="form.itens[i]" :label="rotulos[i]" density="compact" hide-details />
         </v-card-text>
         <v-card-actions><v-spacer /><v-btn variant="text" @click="dlg = false">Fechar</v-btn><v-btn color="primary" variant="flat" :loading="salvando" @click="salvar">Salvar</v-btn></v-card-actions>
@@ -80,6 +87,8 @@ import { ref, computed, onMounted } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
+import PedidoExame from './PedidoExame.vue'
+import { lojaPedeExame } from './mensagemExame'
 
 const auth = useAuthStore()
 const notif = useNotifStore()
@@ -142,6 +151,19 @@ async function verArquivo(c: any) {
   const r = await api.get(`/rh-extra/desligamentos/${c.id}/arquivo`, { responseType: 'blob' })
   window.open(URL.createObjectURL(r.data), '_blank')
 }
+// Pedido de exame demissional (Araçatuba): RG e nascimento vêm da ficha ou da admissão
+const pessoa = ref<any>({})
+const pedeExame = computed(() => !!form.value?.usuarioId && lojaPedeExame(colaboradores.value.find(c => c.id === form.value.usuarioId)?.loja))
+async function carregarPessoa() {
+  const id = form.value.usuarioId
+  pessoa.value = {}; form.value.rg = ''; form.value.dataNascimento = ''
+  if (!id) return
+  try {
+    const p = (await api.get(`/rh-extra/desligamentos/pessoa/${id}`, { params: { empresaId: auth.empresaId } })).data
+    if (form.value?.usuarioId !== id) return
+    pessoa.value = p; form.value.rg = p.rg ?? ''; form.value.dataNascimento = p.dataNascimento ?? ''
+  } catch { /* o aviso do erro já aparece */ }
+}
 const feitos = (c: any) => itens.value.filter(i => c.itens[i]).length
 const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 
@@ -158,15 +180,16 @@ function novo(usuarioId: string | null = null, data: string | null = null) {
   arquivo.value = null
   form.value = { existente: false, usuarioId, dataComunicacao: data ?? hoje(), aviso: null, temArquivo: false, dataSaida: data ?? hoje(), motivo: 'PedidoDemissao', itens: Object.fromEntries(itens.value.map(i => [i, false])) }
   dlg.value = true
+  carregarPessoa()
 }
-function editar(c: any) { arquivo.value = null; form.value = { existente: true, usuarioId: c.usuarioId, dataComunicacao: c.dataComunicacao, aviso: c.aviso, temArquivo: c.temArquivo, dataSaida: c.dataSaida, motivo: c.motivo, itens: { ...c.itens } }; dlg.value = true }
+function editar(c: any) { arquivo.value = null; form.value = { existente: true, usuarioId: c.usuarioId, dataComunicacao: c.dataComunicacao, aviso: c.aviso, temArquivo: c.temArquivo, dataSaida: c.dataSaida, motivo: c.motivo, itens: { ...c.itens } }; dlg.value = true; carregarPessoa() }
 async function salvar() {
   if (!form.value.usuarioId) { notif.erro('Escolha a colaboradora.'); return }
   if (!form.value.dataComunicacao) { notif.erro('Informe o dia do pedido de demissão ou da dispensa.'); return }
   if (!form.value.aviso) { notif.erro('Informe como fica o aviso prévio.'); return }
   salvando.value = true
   try {
-    const r = (await api.put('/rh-extra/desligamentos', { empresaId: auth.empresaId, ...form.value })).data
+    const r = (await api.put('/rh-extra/desligamentos', { empresaId: auth.empresaId, ...form.value, rg: form.value.rg || null, dataNascimento: form.value.dataNascimento || null })).data
     const arq = Array.isArray(arquivo.value) ? arquivo.value[0] : arquivo.value
     if (arq) {
       const fd = new FormData(); fd.append('arquivo', arq)

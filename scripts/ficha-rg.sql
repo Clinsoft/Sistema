@@ -1,0 +1,2 @@
+SET QUOTED_IDENTIFIER ON; SET XACT_ABORT ON;
+IF COL_LENGTH('FichasColaborador','Rg') IS NULL ALTER TABLE FichasColaborador ADD Rg nvarchar(20) NULL;

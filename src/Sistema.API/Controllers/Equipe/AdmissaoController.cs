@@ -174,7 +174,8 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
     }
 
     public record SalvarReq(Guid EmpresaId, Guid LocalEstoqueId, string Cpf, string Nome, string Celular, string? Email,
-        string Cargo, decimal Salario, DateTime DataAdmissao, DateTime? DataLimite, string? PeriodoExperiencia, bool Comissionado);
+        string Cargo, decimal Salario, DateTime DataAdmissao, DateTime? DataLimite, string? PeriodoExperiencia, bool Comissionado,
+        string? Rg = null, DateTime? DataNascimento = null);
 
     private static string? Validar(SalvarReq r)
     {
@@ -186,6 +187,7 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         if (string.IsNullOrWhiteSpace(r.Cargo)) return "Informe o departamento/cargo.";
         if (r.Salario <= 0) return "Informe o salário bruto.";
         if (r.LocalEstoqueId == Guid.Empty) return "Selecione a unidade.";
+        if (r.Rg?.Trim().Length > 20) return "RG inválido.";
         return null;
     }
 
@@ -199,6 +201,7 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
             return BadRequest(new { mensagem = "Já existe um processo aberto para este CPF." });
         var p = AdmissaoProcesso.Criar(r.EmpresaId, r.LocalEstoqueId, cpf, r.Nome, new string(r.Celular.Where(char.IsDigit).ToArray()),
             r.Email?.Trim(), r.Cargo.Trim(), r.Salario, r.DataAdmissao, r.DataLimite, r.PeriodoExperiencia, r.Comissionado);
+        p.PreencherIdentificacao(r.Rg, r.DataNascimento);
         db.AdmissoesProcesso.Add(p);
         await db.SaveChangesAsync(ct);
         return Ok(new { p.Id, p.Token, p.Codigo });
@@ -213,6 +216,7 @@ public class AdmissaoController(SistemaDbContext db, IWebHostEnvironment env, Wh
         p.Atualizar(r.LocalEstoqueId, new string(r.Cpf.Where(char.IsDigit).ToArray()), r.Nome,
             new string(r.Celular.Where(char.IsDigit).ToArray()), r.Email?.Trim(), r.Cargo.Trim(), r.Salario,
             r.DataAdmissao, r.DataLimite, r.PeriodoExperiencia, r.Comissionado);
+        p.PreencherIdentificacao(r.Rg, r.DataNascimento);
         await db.SaveChangesAsync(ct);
         return Ok();
     }

@@ -38,12 +38,21 @@ public class FichaColaborador : Entity
     public Guid EmpresaId { get; private set; }
     public Guid UsuarioId { get; private set; }
     public DateTime? DataNascimento { get; private set; }
+    public string? Rg { get; private set; }
     public bool UsaValeTransporte { get; private set; }
     public decimal ValeTransporteDia { get; private set; }   // custo diário (ida + volta)
 
     private FichaColaborador() { }
 
     public static FichaColaborador Criar(Guid empresaId, Guid usuarioId) => new() { EmpresaId = empresaId, UsuarioId = usuarioId };
+
+    /// <summary>Completa RG/nascimento sem apagar o que já existe (vazio não sobrescreve).</summary>
+    public void Identificar(string? rg, DateTime? nascimento)
+    {
+        if (!string.IsNullOrWhiteSpace(rg)) Rg = rg.Trim();
+        if (nascimento is not null) DataNascimento = nascimento.Value.Date;
+        AtualizadoEm = DateTime.UtcNow;
+    }
 
     public void Atualizar(DateTime? nascimento, bool usaVt, decimal vtDia)
     { DataNascimento = nascimento?.Date; UsaValeTransporte = usaVt; ValeTransporteDia = usaVt ? vtDia : 0; AtualizadoEm = DateTime.UtcNow; }

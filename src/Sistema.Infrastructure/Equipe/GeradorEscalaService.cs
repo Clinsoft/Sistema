@@ -9,6 +9,7 @@ namespace Sistema.Infrastructure.Equipe;
 /// Regras:
 ///  • 2 folgas por semana, nunca em dias seguidos — exceto o "fim de semana livre" (sáb+dom), 1 por pessoa em rodízio;
 ///  • domingo 8h–14h com 2 pessoas, duplas alternando (quem trabalhou há mais tempo entra), pausa de 15 min intercalada;
+///  • convenção coletiva: ninguém trabalha dois domingos seguidos — se não houver 2 pessoas livres, o domingo fica com menos gente e sai aviso;
 ///  • seg–sáb: 1 abre (8h), 1 meio (10h), 1 fecha (21h); se sobrar gente vai para o meio; mínimo 2 por dia;
 ///  • quem fecha às 21h não entra às 8h no dia seguinte (nem no domingo);
 ///  • rodízio semanal dos horários (abre / meio / fecha / cobertura);
@@ -127,7 +128,7 @@ public class GeradorEscalaService(SistemaDbContext db)
             return 99;
         }
         int[] Dupla(DateTime dom, Dictionary<(Guid, DateTime), string> h, Func<int, bool> pode) =>
-            Enumerable.Range(0, n).Where(pode).OrderByDescending(p => UltimoDomingo(p, dom, h)).ThenBy(p => p).Take(2).ToArray();
+            Enumerable.Range(0, n).Where(p => pode(p) && UltimoDomingo(p, dom, h) > 1).OrderByDescending(p => UltimoDomingo(p, dom, h)).ThenBy(p => p).Take(2).ToArray();
 
         int[] dupla;
         var domFixo = Enumerable.Range(0, n).Where(p => Fixo(p, 0) is not null).ToList();
@@ -147,8 +148,10 @@ public class GeradorEscalaService(SistemaDbContext db)
             }
             return 99;
         }
-        var fdsLivre = Enumerable.Range(0, n).Where(p => !proxDupla.Contains(p))
-            .OrderByDescending(UltimoFdsLivre).ThenBy(p => p).FirstOrDefault(-1);
+        // quem trabalha no próximo domingo não fecha o sábado: só libera alguém se sobrar outra pessoa para fechar
+        var folgamProxDomingo = Enumerable.Range(0, n).Where(p => !proxDupla.Contains(p)).ToList();
+        var fdsLivre = folgamProxDomingo.Count < 2 ? -1
+            : folgamProxDomingo.OrderByDescending(UltimoFdsLivre).ThenBy(p => p).First();
 
         // papel base da semana (rodízio): evita repetir o papel da semana passada
         string Papel(int p, int semanasAtras)
@@ -226,7 +229,7 @@ public class GeradorEscalaService(SistemaDbContext db)
                     if (tipoDia[d] == H) continue;
                     var alvo = tipoDia[d] == S ? 2 : 3;
                     var c = trab[d].Count;
-                    if (c < 2) return;
+                    if (tipoDia[d] != S && c < 2) return;   // domingo depende de quem pode (domingo alternado)
                     if (c < alvo) score += datas[d].DayOfWeek == DayOfWeek.Monday ? 60 : 100;
                     if (c > alvo) score += 5 * (c - alvo);
                 }
@@ -246,6 +249,11 @@ public class GeradorEscalaService(SistemaDbContext db)
         }
         Buscar(0);
 
+        if (melhor is not null && tipoDia[0] == S && datas[0] >= inicio)
+        {
+            var nDom = Enumerable.Range(0, n).Count(q => melhor[(P[q], datas[0])] == S);
+            if (nDom < 2) avisos.Add($"Domingo {datas[0]:dd/MM}: {(nDom == 0 ? "ninguém" : "só 1 pessoa")} — as outras trabalharam no domingo anterior. Precisa de reforço.");
+        }
         if (melhor is not null)
             for (var d = 1; d < 7; d++)
                 if (tipoDia[d] != H && Enumerable.Range(0, n).Count(q => melhor[(P[q], datas[d])] is not X and not H) < 3)

@@ -689,9 +689,10 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
                          select new { c.Id, c.UsuarioId, u.Nome, u.LocalEstoqueId, u.Ativo, Ck = c }).ToListAsync(ct);
         // Desativadas nos últimos 60 dias sem checklist
         var desde = DateTime.UtcNow.AddDays(-60);
+        var dispensadas = await db.FichasColaborador.AsNoTracking().Where(f => f.EmpresaId == empresaId && f.ChecklistDispensadoEm >= desde).Select(f => f.UsuarioId).ToListAsync(ct);
         var sem = (await db.Usuarios.AsNoTracking().Where(u => u.EmpresaId == empresaId && !u.Ativo && u.Salario > 0 && u.AtualizadoEm >= desde)
                 .Select(u => new { u.Id, u.Nome, u.Cargo, u.AtualizadoEm }).ToListAsync(ct))
-            .Where(u => !RhController.EhSocio(u.Cargo) && !cks.Any(c => c.UsuarioId == u.Id))
+            .Where(u => !RhController.EhSocio(u.Cargo) && !dispensadas.Contains(u.Id) && !cks.Any(c => c.UsuarioId == u.Id))
             .Select(u => new { usuarioId = u.Id, nome = u.Nome, desativadaEm = RhUtil.ParaBr(u.AtualizadoEm!.Value).ToString("yyyy-MM-dd") });
         var hoje = RhUtil.HojeBr;
         var feriados = await db.Feriados.AsNoTracking().Where(f => f.EmpresaId == empresaId).Select(f => new { f.Data, f.LocalEstoqueId }).ToListAsync(ct);
@@ -722,6 +723,19 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
                 itens = JsonSerializer.Deserialize<Dictionary<string, bool>>(c.Ck.ItensJson) ?? [], c.Ck.Concluido }),
             semChecklist = sem,
         });
+    }
+
+    /// <summary>Tira do aviso "desativadas sem checklist" quem já saiu com tudo resolvido. O cadastro e o histórico ficam.</summary>
+    [HttpPost("desligamentos/dispensar/{usuarioId:guid}")]
+    public async Task<IActionResult> DispensarChecklist(Guid usuarioId, [FromQuery] Guid empresaId, CancellationToken ct)
+    {
+        if (!await db.Usuarios.AnyAsync(u => u.Id == usuarioId && u.EmpresaId == empresaId && !u.Ativo, ct))
+            return BadRequest(new { mensagem = "Só dá para tirar da lista quem já foi desativado." });
+        var f = await db.FichasColaborador.FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == usuarioId, ct);
+        if (f is null) { f = FichaColaborador.Criar(empresaId, usuarioId); db.FichasColaborador.Add(f); }
+        f.DispensarChecklist();
+        await db.SaveChangesAsync(ct);
+        return NoContent();
     }
 
     public record ChecklistReq(Guid EmpresaId, Guid UsuarioId, DateTime? DataComunicacao, DateTime DataSaida, string? Aviso, string Motivo, Dictionary<string, bool> Itens,

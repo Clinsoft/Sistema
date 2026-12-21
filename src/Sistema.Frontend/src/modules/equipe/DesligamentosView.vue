@@ -11,7 +11,11 @@
 
     <v-alert v-if="dados?.semChecklist?.length" type="warning" variant="tonal" density="compact" class="mb-3">
       Desativadas sem checklist:
-      <v-btn v-for="s in dados.semChecklist" :key="s.usuarioId" size="small" variant="tonal" class="ml-2" @click="novo(s.usuarioId, s.desativadaEm)">{{ s.nome }}</v-btn>
+      <div v-for="s in dados.semChecklist" :key="s.usuarioId" class="d-flex flex-wrap align-center ga-2 mt-1">
+        <b>{{ s.nome }}</b>
+        <v-btn size="small" variant="tonal" @click="novo(s.usuarioId, s.desativadaEm)">Abrir checklist</v-btn>
+        <v-btn size="small" variant="text" @click="tirarDaLista(s)">Tirar da lista</v-btn>
+      </div>
     </v-alert>
 
     <v-row>
@@ -199,6 +203,13 @@ async function salvar() {
     notif.ok([r.concluido ? 'Checklist concluído ✔' : 'Desligamento salvo.', r.diasRemovidos ? `${r.diasRemovidos} dia(s) retirados da escala.` : '', r.desativado ? 'Acesso bloqueado.' : ''].filter(Boolean).join(' '))
     dlg.value = false; await carregar()
   } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao salvar.') } finally { salvando.value = false }
+}
+async function tirarDaLista(s: any) {
+  if (!confirm(`Tirar ${s.nome} da lista? Use quando a saída já está resolvida. O cadastro e os pagamentos continuam guardados.`)) return
+  try {
+    await api.post(`/rh-extra/desligamentos/dispensar/${s.usuarioId}`, null, { params: { empresaId: auth.empresaId } })
+    notif.ok(`${s.nome} saiu da lista.`); await carregar()
+  } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao tirar da lista.') }
 }
 async function excluir(c: any) {
   if (!confirm(`Excluir o checklist de ${c.nome}?`)) return

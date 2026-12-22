@@ -86,6 +86,8 @@ public class ChecklistDesligamento : Entity
     /// <summary>Print/foto/PDF do pedido de demissão ou da dispensa.</summary>
     public string? Arquivo { get; set; }
     public string? ArquivoNome { get; set; }
+    /// <summary>Token do link (sem login) para a pessoa enviar o exame demissional.</summary>
+    public string? ExameToken { get; set; }
     public string Motivo { get; set; } = "";
     public string ItensJson { get; set; } = "{}";
     public bool Concluido { get; set; }

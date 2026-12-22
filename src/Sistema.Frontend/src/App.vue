@@ -1,6 +1,6 @@
 <template>
   <v-app :theme="tema">
-    <template v-if="auth.logado && !auth.deveTrocarSenha && !route.path.startsWith('/admissao/')">
+    <template v-if="auth.logado && !auth.deveTrocarSenha && !route.path.startsWith('/admissao/') && !route.path.startsWith('/exame/')">
       <!-- Drawer lateral: permanente no desktop, temporário (overlay) no celular -->
       <v-navigation-drawer v-model="drawer" :rail="!mobile && rail"
         :permanent="!mobile" :temporary="mobile">

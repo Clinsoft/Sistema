@@ -697,6 +697,10 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
         var hoje = RhUtil.HojeBr;
         var feriados = await db.Feriados.AsNoTracking().Where(f => f.EmpresaId == empresaId).Select(f => new { f.Data, f.LocalEstoqueId }).ToListAsync(ct);
         var ids = cks.Select(c => c.UsuarioId).ToList();
+        var exames = (await db.RegistrosRh.AsNoTracking()
+                .Where(r => r.EmpresaId == empresaId && ids.Contains(r.UsuarioId) && r.Tipo == "ASO" && r.Subtipo == ExameDemissionalController.Subtipo && r.Arquivo != null)
+                .OrderByDescending(r => r.CriadoEm).Select(r => new { r.Id, r.UsuarioId, r.Data }).ToListAsync(ct))
+            .GroupBy(r => r.UsuarioId).ToDictionary(g => g.Key, g => new { g.First().Id, data = g.First().Data.ToString("yyyy-MM-dd") });
         var naEscala = await db.EscalasDia.AsNoTracking().Where(e => e.EmpresaId == empresaId && ids.Contains(e.UsuarioId) && e.AtestadoArquivo == null)
             .Select(e => new { e.UsuarioId, e.Data }).ToListAsync(ct);
         // Dias em que a loja ficou com menos de 2 pessoas (próximos 45 dias), para quem tem desligamento aberto
@@ -717,7 +721,7 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
                 dataComunicacao = c.Ck.DataComunicacao?.ToString("yyyy-MM-dd"), dataSaida = c.Ck.DataSaida.ToString("yyyy-MM-dd"), c.Ck.Aviso, c.Ck.Motivo,
                 prazo = DesligamentoService.Prazo(DesligamentoService.InicioPrazo(c.Ck),
                     feriados.Where(f => f.LocalEstoqueId == null || f.LocalEstoqueId == c.LocalEstoqueId).Select(f => f.Data.Date).ToHashSet()).ToString("yyyy-MM-dd"),
-                temArquivo = c.Ck.Arquivo != null, c.Ck.ArquivoNome,
+                temArquivo = c.Ck.Arquivo != null, c.Ck.ArquivoNome, exame = exames.GetValueOrDefault(c.UsuarioId),
                 diasNaEscala = naEscala.Count(e => e.UsuarioId == c.UsuarioId && e.Data > c.Ck.DataSaida),
                 diasPoucaGente = !c.Ck.Concluido && c.LocalEstoqueId is Guid l && poucos.TryGetValue(l, out var pg) ? pg : [],
                 itens = JsonSerializer.Deserialize<Dictionary<string, bool>>(c.Ck.ItensJson) ?? [], c.Ck.Concluido }),
@@ -770,6 +774,20 @@ public class RhExtrasController(SistemaDbContext db, IWebHostEnvironment env) : 
         }
         await db.SaveChangesAsync(ct);
         return Ok(new { c.Id, c.Concluido, diasRemovidos = removidos, desativado });
+    }
+
+    /// <summary>Link (sem login) para a pessoa enviar o exame demissional. Cria o token na primeira vez.</summary>
+    [HttpPost("desligamentos/{id:guid}/link-exame")]
+    public async Task<IActionResult> LinkExame(Guid id, CancellationToken ct)
+    {
+        var c = await db.ChecklistsDesligamento.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (c is null) return NotFound();
+        if (c.ExameToken is null)
+        {
+            c.ExameToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+            await db.SaveChangesAsync(ct);
+        }
+        return Ok(new { token = c.ExameToken });
     }
 
     [HttpPost("desligamentos/{id:guid}/arquivo")]

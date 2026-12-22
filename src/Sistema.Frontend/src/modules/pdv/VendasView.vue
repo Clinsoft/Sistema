@@ -97,7 +97,7 @@
       titulo="Como usar o Histórico de Vendas"
       :passos="[
         'Escolha o <b>período</b> (mês ou datas) e, se quiser, filtre por <b>Status</b> (Finalizada, Cancelada, Em Aberto). Clique em <b>Buscar</b>.',
-        'Os cards mostram o resumo: total de vendas, faturamento, ticket médio e canceladas do período.',
+        ...(veTotais ? ['Os cards mostram o resumo: total de vendas, faturamento, ticket médio e canceladas do período.'] : []),
         'Clique em uma linha (ou no ícone 👁) para abrir o <b>detalhe</b> da venda: itens, pagamentos e totais.',
         'Em vendas <b>Finalizadas</b>, use <b>↩ Registrar Devolução</b> para devolver itens e repor o estoque automaticamente.',
       ]"
@@ -132,8 +132,8 @@
       </v-row>
     </v-card>
 
-    <!-- Totalizadores -->
-    <v-row v-if="vendas.length" class="mb-4">
+    <!-- Totalizadores: só gestão (colaborador não vê os totais da loja, nem filtrando) -->
+    <v-row v-if="veTotais && vendas.length" class="mb-4">
       <v-col cols="6" sm="3">
         <v-card rounded="xl" elevation="1" class="pa-3 text-center">
           <div class="text-h6 font-weight-bold text-primary">{{ vendasFiltradas.length }}</div>
@@ -163,7 +163,7 @@
     <!-- Tabela -->
     <v-card rounded="xl" elevation="1">
       <v-data-table :headers="headers" :items="vendasFiltradas" :loading="carregando"
-        density="compact" hover items-per-page="20"
+        density="compact" hover items-per-page="20" v-bind="rodape"
         @click:row="(_: any, row: any) => abrirDetalhe(row.item)">
         <template #item.loja="{ item }">
           <v-chip size="x-small" color="deep-orange" variant="tonal" label>
@@ -356,6 +356,9 @@ const notif = useNotifStore()
 
 // ─── Cancelar vendas duplicadas (admin) ─────────────────────────────────────
 const ehAdmin = computed(() => auth.usuario?.role === 'Administrador')
+const veTotais = computed(() => ['Administrador', 'Gerente', 'Financeiro'].includes(auth.usuario?.role ?? ''))
+// Para o colaborador, o rodapé da tabela não mostra a quantidade total nem a opção "Todos".
+const rodape = computed(() => veTotais.value ? {} : { pageText: '{0}-{1}', itemsPerPageOptions: [10, 20, 50] })
 const dupDlg = ref(false)
 const dupInicio = ref('2026-07-25')
 const dupFim = ref('2026-08-06')
@@ -530,7 +533,7 @@ const canceladas = computed(() => vendasFiltradas.value.filter(v => v.status ===
 function corStatus(s: string) {
   return s === 'Finalizada' ? 'success' : s === 'Cancelada' ? 'error' : 'warning'
 }
-function fmt(v: number) { return (v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) }
+function fmt(v: number) { return (v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 
 async function carregar() {
   carregando.value = true

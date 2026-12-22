@@ -53,4 +53,40 @@ public class GeradorEscalaDomingoTests
         for (var w = new DateTime(2027, 2, 7); w.AddDays(6) <= fim; w = w.AddDays(7))
             foreach (var id in ids) Assert.Equal(5, dias.Count(x => x.UsuarioId == id && x.Data >= w && x.Data < w.AddDays(7)));
     }
+
+    /// <summary>Rio Claro: uma pessoa por domingo, continuando o rodízio de janeiro/2027.</summary>
+    [Fact]
+    public async Task Rio_Claro_tem_uma_pessoa_por_domingo_em_rodizio()
+    {
+        var empresa = Guid.NewGuid(); var loja = GeradorEscalaService.LojaRioClaro;
+        await using var db = new SistemaDbContext(new DbContextOptionsBuilder<SistemaDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var ids = new List<Guid>();
+        foreach (var nome in new[] { "Deyvid", "Laisla", "Vanessa" })
+        {
+            var u = Usuario.CriarColaborador(empresa, nome);
+            u.ConcederAcesso($"{nome}@teste.com", "x", "Atendente"); u.DefinirUnidade(loja);
+            db.Usuarios.Add(u); ids.Add(u.Id);
+        }
+        var (d, l, v) = (ids[0], ids[1], ids[2]);
+        foreach (var (dom, quem) in new[] { (new DateTime(2027, 1, 17), l), (new DateTime(2027, 1, 24), v), (new DateTime(2027, 1, 31), d) })
+            foreach (var id in ids)
+                db.EscalasDia.Add(EscalaDia.Criar(empresa, loja, id, dom, id == quem ? "Trabalho" : "Folga", id == quem ? "8h–14h" : null, null));
+        await db.SaveChangesAsync();
+
+        var ini = new DateTime(2027, 2, 1); var fim = new DateTime(2027, 3, 31);
+        var r = await new GeradorEscalaService(db).GerarAsync(empresa, loja, ini, fim);
+
+        var dias = await db.EscalasDia.Where(e => e.Tipo == "Trabalho" && e.Data >= ini).ToListAsync();
+        var domingos = dias.Where(x => x.Data.DayOfWeek == DayOfWeek.Sunday).OrderBy(x => x.Data).Select(x => (x.Data, x.UsuarioId)).ToList();
+        var esperado = Enumerable.Range(0, 8).Select(i => (new DateTime(2027, 2, 7).AddDays(7 * i), new[] { l, v, d }[i % 3])).ToList();
+        Assert.Equal(esperado, domingos);
+        Assert.DoesNotContain(r.Avisos, a => a.StartsWith("Domingo"));
+        for (var dia = ini; dia <= fim; dia = dia.AddDays(1))
+            if (dia.DayOfWeek != DayOfWeek.Sunday) Assert.True(dias.Count(x => x.Data == dia) >= 2, $"{dia:dd/MM}");
+        for (var w = new DateTime(2027, 2, 7); w.AddDays(6) <= fim; w = w.AddDays(7))
+            foreach (var id in ids) Assert.Equal(5, dias.Count(x => x.UsuarioId == id && x.Data >= w && x.Data < w.AddDays(7)));
+        foreach (var f in dias.Where(x => x.Horario!.Contains("21")))
+            Assert.DoesNotContain(dias, x => x.UsuarioId == f.UsuarioId && x.Data == f.Data.AddDays(1) && x.Horario!.StartsWith("8h"));
+    }
 }

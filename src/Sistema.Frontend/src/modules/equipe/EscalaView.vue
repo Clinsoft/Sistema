@@ -106,7 +106,7 @@
         <div class="ch abre"><b>ABRE</b><div>8h–12h / 14h–18h</div><small>almoço 12h às 14h</small></div>
         <div class="ch meio"><b>MEIO</b><div>10h–14h / 16h–20h</div><small>almoço 14h às 16h</small></div>
         <div class="ch fecha"><b>FECHA</b><div>11h–16h / 18h–21h</div><small>intervalo 16h às 18h</small></div>
-        <div class="ch dom"><b>DOMINGO</b><div>8h–14h</div><small>pausa de 15 min, cada uma num horário</small></div>
+        <div class="ch dom"><b>DOMINGO</b><div>8h–14h</div><small>pausa de 15 min</small></div>
       </div>
 
       <!-- Rodízio -->
@@ -141,7 +141,7 @@
         <li>Abastecimento e reposição: faz parte das atividades de todas; a escala só define de quem é a vez na semana (padrão: quem abre a loja), sem chefia sobre as colegas — todas se ajudam.</li>
         <li>24/12 e 31/12: loja até 18h, todas entram às 8h, almoço escalonado (sempre 2 na loja).</li>
         <li>Domingo sim, domingo não: ninguém trabalha dois domingos seguidos (convenção coletiva). Se faltar gente, o domingo fica com menos pessoas e o sistema avisa.</li>
-        <li>Domingo: pausas de 15 min em horários diferentes, a loja nunca fica sozinha.</li>
+        <li>Domingo: pausa de 15 min; com duas pessoas, cada uma num horário.</li>
         <li>A escala do mês precisa do aceite de cada colaboradora no sistema; se for alterada, ela confirma de novo.</li>
       </ul>
     </template>

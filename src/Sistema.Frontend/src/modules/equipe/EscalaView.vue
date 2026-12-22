@@ -54,7 +54,7 @@
         </v-expand-transition>
       </v-card>
 
-      <v-alert v-for="a in alertas" :key="a" type="warning" variant="tonal" density="compact" class="mb-2">{{ a }}</v-alert>
+      <v-alert v-for="a in ehAdmin ? alertas : []" :key="a" type="warning" variant="tonal" density="compact" class="mb-2">{{ a }}</v-alert>
 
       <v-card variant="outlined">
         <div style="overflow-x:auto">
@@ -254,6 +254,7 @@ const auth = useAuthStore()
 const notif = useNotifStore()
 const ehGestor = computed(() => ['Administrador', 'Gerente'].includes(auth.usuario?.role ?? ''))
 const ehAtendente = computed(() => auth.usuario?.role === 'Atendente')
+const ehAdmin = computed(() => auth.usuario?.role === 'Administrador')   // só o administrador vê os avisos de horário
 
 const aba = ref<'loja' | 'minha'>('loja')
 const lojaId = ref<string | null>(auth.lojaAtualId ?? auth.lojas[0]?.id ?? null)

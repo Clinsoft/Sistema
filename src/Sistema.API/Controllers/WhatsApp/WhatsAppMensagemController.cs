@@ -585,6 +585,10 @@ public class WhatsAppMensagemController(
             .Where(h => h.EmpresaId == empresaId
                      && (localEstoqueId == null || h.LocalEstoqueId == localEstoqueId));
 
+        // O resumo do gestor é interno: a atendente não vê.
+        if (User.IsInRole("Atendente"))
+            query = query.Where(h => !h.TemplateName.StartsWith("resumo_"));
+
         if (Enum.TryParse<TipoDisparoWhatsApp>(tipo, out var td))
             query = query.Where(h => h.TipoDisparo == td);
 

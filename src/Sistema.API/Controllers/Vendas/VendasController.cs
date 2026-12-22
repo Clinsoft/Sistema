@@ -151,6 +151,11 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
         [FromQuery] string? status,
         CancellationToken ct = default)
     {
+        // Colaborador só consulta as vendas do DIA, seja qual for o período pedido.
+        if (!User.IsInRole("Administrador") && !User.IsInRole("Gerente")
+            && !User.IsInRole("Financeiro") && !User.IsInRole("Contador"))
+            inicio = fim = DateTime.Today;
+
         IEnumerable<VendaResumoDto> resultado =
             await mediator.Send(new ListarVendasQuery(empresaId, inicio, fim), ct);
 

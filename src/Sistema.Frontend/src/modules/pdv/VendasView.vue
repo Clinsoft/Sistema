@@ -96,7 +96,8 @@
       id="historico-vendas"
       titulo="Como usar o Histórico de Vendas"
       :passos="[
-        'Escolha o <b>período</b> (mês ou datas) e, se quiser, filtre por <b>Status</b> (Finalizada, Cancelada, Em Aberto). Clique em <b>Buscar</b>.',
+        veTotais ? 'Escolha o <b>período</b> (mês ou datas) e, se quiser, filtre por <b>Status</b> (Finalizada, Cancelada, Em Aberto). Clique em <b>Buscar</b>.'
+          : 'Aqui aparecem as vendas de <b>hoje</b> da sua loja. Clique em <b>Buscar</b> para atualizar a lista.',
         ...(veTotais ? ['Os cards mostram o resumo: total de vendas, faturamento, ticket médio e canceladas do período.'] : []),
         'Clique em uma linha (ou no ícone 👁) para abrir o <b>detalhe</b> da venda: itens, pagamentos e totais.',
         'Em vendas <b>Finalizadas</b>, use <b>↩ Registrar Devolução</b> para devolver itens e repor o estoque automaticamente.',
@@ -106,14 +107,17 @@
     <!-- Filtros -->
     <v-card rounded="xl" elevation="1" class="mb-4 pa-3">
       <v-row dense align="center">
-        <v-col cols="12" sm="3">
+        <v-col v-if="!veTotais" cols="auto">
+          <v-chip color="primary" variant="tonal" prepend-icon="mdi-calendar-today">Vendas de hoje</v-chip>
+        </v-col>
+        <v-col v-if="veTotais" cols="12" sm="3">
           <FiltroMes @selecionar="(i, f) => { filtros.inicio = i; filtros.fim = f; carregar() }" />
         </v-col>
-        <v-col cols="12" sm="3">
+        <v-col v-if="veTotais" cols="12" sm="3">
           <v-text-field v-model="filtros.inicio" label="De" type="date"
             variant="outlined" density="compact" hide-details />
         </v-col>
-        <v-col cols="12" sm="3">
+        <v-col v-if="veTotais" cols="12" sm="3">
           <v-text-field v-model="filtros.fim" label="Até" type="date"
             variant="outlined" density="compact" hide-details />
         </v-col>

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Sistema.Domain.Financeiro.Entities;
 using Sistema.Domain.Vendas.Entities;
+using Sistema.Domain.WhatsApp.Entities;
 using Sistema.Infrastructure.Data;
 using Sistema.Infrastructure.Services;
 
@@ -102,15 +103,25 @@ public class ResumoDiarioJob(
 
             foreach (var numero in numeros)
             {
-                var (ok, _, erro) = await whatsApp.EnviarTemplate(
+                var template = TemplateLojas;
+                var (ok, wamId, erro) = await whatsApp.EnviarTemplate(
                     cfg.PhoneNumberId!, cfg.AccessToken!, numero, TemplateLojas, "pt_BR", paramsLojas);
                 if (!ok)
                 {
                     logger.LogWarning("[WhatsApp] Template '{Novo}' indisponível ({Erro}); usando '{Antigo}'.",
                         TemplateLojas, erro, TemplateAntigo);
-                    (ok, _, erro) = await whatsApp.EnviarTemplate(
+                    template = TemplateAntigo;
+                    (ok, wamId, erro) = await whatsApp.EnviarTemplate(
                         cfg.PhoneNumberId!, cfg.AccessToken!, numero, TemplateAntigo, "pt_BR", paramsAntigo);
                 }
+                // Fica no histórico para o webhook registrar se foi ENTREGUE ou por que falhou
+                // ("enviado" aqui é só a Meta ter aceitado o pedido).
+                var hist = HistoricoMensagemWhatsApp.Criar(cfg.EmpresaId, null, numero, "Resumo diário (gestor)",
+                    TipoDisparoWhatsApp.Personalizado, template, cfg.LocalEstoqueId);
+                if (ok) hist.MarcarEnviada(wamId!); else hist.MarcarFalha(erro ?? "Erro desconhecido");
+                db.HistoricosMensagensWhatsApp.Add(hist);
+                await db.SaveChangesAsync();
+
                 if (ok) logger.LogInformation("[WhatsApp] Resumo diário enviado para {Num}", numero);
                 else logger.LogWarning("[WhatsApp] Falha no resumo diário para {Num}: {Erro}", numero, erro);
             }

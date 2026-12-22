@@ -8,7 +8,7 @@ namespace Sistema.Infrastructure.Equipe;
 /// Gera a escala 5x2 de uma loja semana a semana (domingo a sábado), continuando o histórico.
 /// Regras:
 ///  • 2 folgas por semana, nunca em dias seguidos — exceto o "fim de semana livre" (sáb+dom), 1 por pessoa em rodízio;
-///  • domingo 8h–14h com 2 pessoas, duplas alternando (quem trabalhou há mais tempo entra), pausa de 15 min intercalada;
+///  • domingo 8h–14h com 2 pessoas (1 em rodízio nas lojas de LojasUmaPessoaDomingo), duplas alternando (quem trabalhou há mais tempo entra), pausa de 15 min intercalada;
 ///  • convenção coletiva: ninguém trabalha dois domingos seguidos — se não houver 2 pessoas livres, o domingo fica com menos gente e sai aviso;
 ///  • seg–sáb: 1 abre (8h), 1 meio (10h), 1 fecha (21h); se sobrar gente vai para o meio; mínimo 2 por dia;
 ///  • quem fecha às 21h não entra às 8h no dia seguinte (nem no domingo);
@@ -21,6 +21,10 @@ public class GeradorEscalaService(SistemaDbContext db)
     private const string A = "A", M = "M", F = "F", S = "S", X = "X", H = "H", V = "V";
     private static readonly HashSet<string> Fechado = ["01-01", "12-25"];
     private static readonly HashSet<string> Vespera = ["12-24", "12-31"];
+
+    // Rio Claro: uma pessoa por domingo, em rodízio (decisão da gestão, 22/12/2026).
+    public static readonly Guid LojaRioClaro = Guid.Parse("6D7844D0-715E-42B4-8D11-5015F40394C5");
+    private static readonly HashSet<Guid> LojasUmaPessoaDomingo = [LojaRioClaro];
 
     private static bool EhFechado(DateTime d) => Fechado.Contains(d.ToString("MM-dd"));
     private static bool EhVespera(DateTime d) => Vespera.Contains(d.ToString("MM-dd"));
@@ -51,7 +55,7 @@ public class GeradorEscalaService(SistemaDbContext db)
         var semanas = 0;
         for (var w = semana0; w <= fim; w = w.AddDays(7))
         {
-            var sol = ResolverSemana(pessoas, w, inicio, hist, avisos)
+            var sol = ResolverSemana(pessoas, w, inicio, hist, avisos, LojasUmaPessoaDomingo.Contains(lojaId) ? 1 : 2)
                 ?? throw new InvalidOperationException($"Não foi possível montar a semana de {w:dd/MM} com as regras atuais.");
             foreach (var (k, v) in sol) { hist[k] = v; if (k.Item2 >= inicio && k.Item2 <= fim) gerado[k] = v; }
             semanas++;
@@ -112,7 +116,7 @@ public class GeradorEscalaService(SistemaDbContext db)
 
     // ── uma semana ──────────────────────────────────────────────────────
     private Dictionary<(Guid, DateTime), string>? ResolverSemana(List<Guid> P, DateTime w, DateTime inicio,
-        Dictionary<(Guid, DateTime), string> hist, List<string> avisos)
+        Dictionary<(Guid, DateTime), string> hist, List<string> avisos, int porDomingo)
     {
         int n = P.Count;
         var datas = Enumerable.Range(0, 7).Select(i => w.AddDays(i)).ToArray();
@@ -128,7 +132,7 @@ public class GeradorEscalaService(SistemaDbContext db)
             return 99;
         }
         int[] Dupla(DateTime dom, Dictionary<(Guid, DateTime), string> h, Func<int, bool> pode) =>
-            Enumerable.Range(0, n).Where(p => pode(p) && UltimoDomingo(p, dom, h) > 1).OrderByDescending(p => UltimoDomingo(p, dom, h)).ThenBy(p => p).Take(2).ToArray();
+            Enumerable.Range(0, n).Where(p => pode(p) && UltimoDomingo(p, dom, h) > 1).OrderByDescending(p => UltimoDomingo(p, dom, h)).ThenBy(p => p).Take(porDomingo).ToArray();
 
         int[] dupla;
         var domFixo = Enumerable.Range(0, n).Where(p => Fixo(p, 0) is not null).ToList();
@@ -227,7 +231,7 @@ public class GeradorEscalaService(SistemaDbContext db)
                 {
                     trab[d] = Enumerable.Range(0, n).Where(q => !escolha[q].Contains(d)).ToList();
                     if (tipoDia[d] == H) continue;
-                    var alvo = tipoDia[d] == S ? 2 : 3;
+                    var alvo = tipoDia[d] == S ? porDomingo : 3;
                     var c = trab[d].Count;
                     if (tipoDia[d] != S && c < 2) return;   // domingo depende de quem pode (domingo alternado)
                     if (c < alvo) score += datas[d].DayOfWeek == DayOfWeek.Monday ? 60 : 100;
@@ -252,7 +256,7 @@ public class GeradorEscalaService(SistemaDbContext db)
         if (melhor is not null && tipoDia[0] == S && datas[0] >= inicio)
         {
             var nDom = Enumerable.Range(0, n).Count(q => melhor[(P[q], datas[0])] == S);
-            if (nDom < 2) avisos.Add($"Domingo {datas[0]:dd/MM}: {(nDom == 0 ? "ninguém" : "só 1 pessoa")} — as outras trabalharam no domingo anterior. Precisa de reforço.");
+            if (nDom < porDomingo) avisos.Add($"Domingo {datas[0]:dd/MM}: {(nDom == 0 ? "ninguém" : "só 1 pessoa")} — as outras trabalharam no domingo anterior. Precisa de reforço.");
         }
         if (melhor is not null)
             for (var d = 1; d < 7; d++)

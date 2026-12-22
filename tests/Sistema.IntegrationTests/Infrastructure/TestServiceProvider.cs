@@ -49,6 +49,7 @@ public static class TestServiceProvider
         services.AddScoped<IClienteRepository, ClienteRepository>();
         services.AddScoped<IClubeRepository, ClubeRepository>();
         services.AddScoped<IMovimentacaoEstoqueRepository, MovimentacaoEstoqueRepository>();
+        services.AddScoped<ILoteRepository, LoteRepository>();
         services.AddScoped<ICrediarioRepository, CrediarioRepository>();
         services.AddScoped<IParcelaCrediarioRepository, ParcelaCrediarioRepository>();
         services.AddScoped<ILancamentoFinanceiroRepository, LancamentoFinanceiroRepository>();

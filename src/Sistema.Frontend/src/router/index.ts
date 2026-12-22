@@ -78,6 +78,8 @@ const router = createRouter({
     { path: '/produto/:id', component: () => import('@/modules/publico/ProdutoPublicoView.vue'),
       meta: { publica: true, titulo: 'Produto' } },
     // Vitrine pública (e-commerce) — cliente monta o pedido; cai na loja escolhida
+    { path: '/exame/:token', component: () => import('@/modules/publico/ExameDemissionalView.vue'),
+      meta: { publica: true, titulo: 'Exame demissional' } },
     { path: '/admissao/:token', component: () => import('@/modules/publico/AdmissaoPublicaView.vue'),
       meta: { publica: true, titulo: 'Admissão' } },
     { path: '/loja/:empresaId', component: () => import('@/modules/publico/VitrineView.vue'),

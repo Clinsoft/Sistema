@@ -41,6 +41,15 @@
               {{ c.loja }} com menos de 2 pessoas em: <b>{{ c.diasPoucaGente.map((d: string) => fmtD(d).slice(0, 5)).join(', ') }}</b>.
               <router-link to="/equipe/escala">Ajustar a escala</router-link>
             </v-alert>
+            <v-alert v-if="!c.itens.exame" :type="c.exame ? 'success' : 'info'" variant="tonal" density="compact" class="mb-2 text-body-2">
+              <template v-if="c.exame">Exame demissional recebido (feito em {{ fmtD(c.exame.data) }}). Confira e marque no checklist.</template>
+              <template v-else>Falta o exame demissional.</template>
+              <div class="d-flex flex-wrap ga-2 mt-1">
+                <v-btn v-if="c.exame" size="small" variant="tonal" prepend-icon="mdi-stethoscope" @click="verExame(c)">Ver exame</v-btn>
+                <v-btn size="small" variant="tonal" prepend-icon="mdi-link-variant" @click="copiarLinkExame(c)">Copiar link para enviar o exame</v-btn>
+              </div>
+            </v-alert>
+            <v-btn v-else-if="c.exame" size="small" variant="tonal" class="mr-2" prepend-icon="mdi-stethoscope" @click="verExame(c)">Ver exame</v-btn>
             <v-btn v-if="c.temArquivo" size="small" variant="tonal" class="mr-2" prepend-icon="mdi-paperclip" @click="verArquivo(c)">Ver print</v-btn>
             <v-btn size="small" variant="tonal" @click="editar(c)">Abrir checklist</v-btn>
             <v-btn size="small" variant="text" color="error" class="ml-2" @click="excluir(c)">Excluir</v-btn>
@@ -154,6 +163,17 @@ function sugerirSaida() {
 async function verArquivo(c: any) {
   const r = await api.get(`/rh-extra/desligamentos/${c.id}/arquivo`, { responseType: 'blob' })
   window.open(URL.createObjectURL(r.data), '_blank')
+}
+async function verExame(c: any) {
+  const r = await api.get(`/rh-pasta/registros/${c.exame.id}/arquivo`, { responseType: 'blob' })
+  window.open(URL.createObjectURL(r.data), '_blank')
+}
+// Quem saiu não entra mais no sistema: envia o exame por um link sem login
+async function copiarLinkExame(c: any) {
+  const { token } = (await api.post(`/rh-extra/desligamentos/${c.id}/link-exame`)).data
+  const link = `${window.location.origin}/#/exame/${token}`
+  const msg = `Oi, ${c.nome.split(' ')[0]}! Para concluir a sua rescisão, envie a foto ou o PDF do exame demissional (ASO) por este link: ${link}\n\nNão precisa de senha. É só escolher o arquivo e tocar em Enviar exame.`
+  try { await navigator.clipboard.writeText(msg); notif.ok('Mensagem com o link copiada. É só colar na conversa.') } catch { prompt('Copie a mensagem:', msg) }
 }
 // Pedido de exame demissional (Araçatuba): RG e nascimento vêm da ficha ou da admissão
 const pessoa = ref<any>({})

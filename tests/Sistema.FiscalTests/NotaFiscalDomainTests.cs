@@ -69,8 +69,12 @@ public class NotaFiscalDomainTests
         var nf = CriarNfe();
         nf.RegistrarTransmissao("chave".PadRight(44, '0'), "<envio/>");
         nf.RegistrarAutorizacao("prot1", "<ret/>");
-        nf.Cancelar("prot-cancel-001");
+        nf.Cancelar("prot-cancel-001", "Erro no pedido do cliente");
         nf.Status.Should().Be(StatusNF.Cancelada);
+        nf.Protocolo.Should().Be("prot1"); // mantém o protocolo de autorização
+        nf.ProtocoloCancelamento.Should().Be("prot-cancel-001");
+        nf.JustificativaCancelamento.Should().Be("Erro no pedido do cliente");
+        nf.DataCancelamento.Should().NotBeNull();
     }
 
     // ─── Itens e totais ──────────────────────────────────────────────────────

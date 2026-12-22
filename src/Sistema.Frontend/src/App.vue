@@ -448,7 +448,8 @@
     </template>
 
     <!-- Login -->
-    <router-view v-else />
+    <!-- Ao sair, a tela interna não pode ser remontada sem usuário (dava "Erro ao carregar" na hora de sair) -->
+    <router-view v-else-if="auth.logado || route.meta.publica" />
 
     <!-- Snackbar global -->
     <v-snackbar v-model="notif.visivel" :color="notif.cor"

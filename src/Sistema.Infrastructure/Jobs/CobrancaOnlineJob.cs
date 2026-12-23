@@ -95,5 +95,8 @@ public class CobrancaOnlineJob(SistemaDbContext db, IMediator mediator, RedeCobr
             tracked.AvancarEntrega(StatusEntrega.Pendente);
             await db.SaveChangesAsync(ct);
         }
+
+        try { await Services.NumerosSorteService.GerarAutomaticoAsync(db, vendaId); }
+        catch (Exception ex) { logger.LogError(ex, "[Sorteio] Falha ao gerar números da venda {Id}.", vendaId); }
     }
 }

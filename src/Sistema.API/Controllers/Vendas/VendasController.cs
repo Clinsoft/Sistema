@@ -7,13 +7,14 @@ using Sistema.Application.Vendas.Commands;
 using Sistema.Application.Vendas.Queries;
 using Sistema.Domain.Fiscal.Entities;
 using Sistema.Infrastructure.Data;
+using Sistema.Infrastructure.Services;
 
 namespace Sistema.API.Controllers.Vendas;
 
 [ApiController]
 [Route("api/vendas")]
 [Authorize]
-public class VendasController(IMediator mediator, SistemaDbContext db) : ControllerBase
+public class VendasController(IMediator mediator, SistemaDbContext db, ILogger<VendasController> logger) : ControllerBase
 {
     /// <summary>Inicia uma nova venda no PDV.</summary>
     [HttpPost("iniciar")]
@@ -65,8 +66,14 @@ public class VendasController(IMediator mediator, SistemaDbContext db) : Control
             }
         }
 
+        // Números da sorte: a venda já está gravada, então falha aqui não pode virar erro de venda.
+        List<NumerosGerados> sorteio = [];
+        try { sorteio = await NumerosSorteService.GerarAutomaticoAsync(db, id); }
+        catch (Exception ex) { logger.LogError(ex, "[Sorteio] Falha ao gerar números da venda {Id}.", id); }
+
         return Ok(new
         {
+            sorteio,
             resultado.Numero, resultado.Total, resultado.Troco, resultado.NotaFiscalId,
             qrCode, chaveAcesso, nfceAutorizada, imprimirAutomatico,
             resultado.EhEntrega, resultado.TaxaEntrega, resultado.ValorAReceber, vendaId = id,

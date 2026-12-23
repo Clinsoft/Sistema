@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Sistema.Domain.Marketing.Entities;
 using Sistema.Domain.Vendas.Entities;
 using Sistema.Infrastructure.Data;
+using Sistema.Infrastructure.Services;
 
 namespace Sistema.API.Controllers.Marketing;
 
@@ -37,32 +38,10 @@ public class CuponsSorteioController(SistemaDbContext db) : ControllerBase
             || (promo.DataFim.HasValue && venda.DataHora.Date > promo.DataFim.Value.Date))
             return BadRequest(new { mensagem = "A compra está fora do período do sorteio." });
 
-        var quantidade = promo.NumerosDaSorte(venda.Total);
-        if (quantidade == 0)
+        var numeros = await NumerosSorteService.GerarAsync(db, promo, venda.Id, venda.Total,
+            venda.LocalEstoqueId, req.ClienteId, req.NomeCliente, req.Telefone);
+        if (numeros.Count == 0)
             return BadRequest(new { mensagem = "A compra não atingiu o valor mínimo do sorteio." });
-
-        List<int> numeros = [];
-        // Serializable: dois caixas ao mesmo tempo não podem tirar o mesmo número.
-        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-
-            numeros = await db.CuponsSorteio.AsNoTracking()
-                .Where(c => c.PromocaoId == promo.Id && c.VendaId == venda.Id)
-                .OrderBy(c => c.Numero).Select(c => c.Numero).ToListAsync(ct);
-            if (numeros.Count > 0) return;
-
-            var ultimo = await db.CuponsSorteio.AsNoTracking()
-                .Where(c => c.PromocaoId == promo.Id)
-                .MaxAsync(c => (int?)c.Numero, ct) ?? 0;
-            numeros = Enumerable.Range(ultimo + 1, quantidade).ToList();
-            foreach (var n in numeros)
-                db.CuponsSorteio.Add(CupomSorteio.Criar(req.EmpresaId, promo.Id, venda.LocalEstoqueId,
-                    n, req.ClienteId, req.NomeCliente, req.Telefone, venda.Id, venda.Total));
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-        });
 
         return Ok(new { numero = numeros[0], numeros, premio = promo.Nome, textoCupom = promo.TextoCupom });
     }

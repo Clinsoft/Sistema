@@ -98,7 +98,7 @@
               Faltam <strong>R$ {{ fmt(s.valorMinimoPedido - total) }}</strong> para o cliente concorrer — ofereça mais um item!
             </template>
             <template v-else-if="total > 0 && total >= s.valorMinimoPedido">
-              ✅ Cliente <strong>JÁ concorre<template v-if="s.cumulativo"> com {{ textoNumeros(numerosDaSorte(s, total)) }}</template></strong> — gere o cupom ao finalizar!
+              ✅ Cliente <strong>JÁ concorre<template v-if="s.cumulativo"> com {{ textoNumeros(numerosDaSorte(s, total)) }}</template></strong> — os números saem ao finalizar!
               <template v-if="s.cumulativo">Faltam <strong>R$ {{ fmt((numerosDaSorte(s, total) + 1) * s.valorMinimoPedido - total) }}</strong> para mais 1.</template>
             </template>
             <template v-else>
@@ -1098,6 +1098,12 @@
 
           <v-alert v-else type="info" variant="tonal" density="compact" class="mb-4" rounded="lg">
             Cupom fiscal (NFC-e) não emitido para esta venda.
+          </v-alert>
+
+          <v-alert v-for="g in numerosGerados" :key="g.promocaoId" type="success" variant="tonal" density="compact"
+            class="mb-4" rounded="lg" icon="mdi-ticket-confirmation-outline">
+            <b>{{ g.nome }}</b> ganhou {{ textoNumeros(g.numeros.length) }}: <b>{{ g.numeros.join(', ') }}</b>.
+            O cupom é impresso ao clicar em <b>Nova Venda</b>.
           </v-alert>
 
           <v-alert v-if="sorteioPendente" type="success" variant="tonal" density="compact" class="mb-4" rounded="lg"
@@ -2223,6 +2229,8 @@ const scVendaId = ref('')
 const scValor = ref(0)
 const gerandoCupom = ref(false)
 const sorteioPendente = ref(false)
+// Números que o servidor já gerou sozinho na última venda (cliente identificado).
+const numerosGerados = ref<any[]>([])
 const scTelefoneOk = computed(() => scTelefone.value.replace(/\D/g, '').length >= 10)
 
 // Mesma conta do backend (Promocao.NumerosDaSorte), só para exibir; quem vale é a API.
@@ -2386,6 +2394,7 @@ async function finalizar() {
       notaFiscalId?: string; qrCode?: string; chaveAcesso?: string
       nfceAutorizada?: boolean; imprimirAutomatico?: boolean
       ehEntrega?: boolean
+      sorteio?: any[]
     }>(`/vendas/${vendaId}/finalizar`, {
       pagamentos: pagamentos.value.map(p => ({
         forma: mapaFormaPagamento[p.tipo] ?? p.tipo,
@@ -2452,8 +2461,9 @@ async function finalizar() {
       imprimirComprovante()
     }
 
-    // Sorteio: se a venda atingiu o valor mínimo de algum sorteio ativo, oferece o cupom.
-    checarSorteio(vendaId, res.data.total)
+    // Sorteio: com cliente identificado o servidor já gerou os números; sem cliente, pede os dados.
+    numerosGerados.value = res.data.sorteio ?? []
+    if (!numerosGerados.value.length) checarSorteio(vendaId, res.data.total)
   } catch (e: any) {
     notif.erro(e.response?.data?.mensagem ?? 'Erro ao finalizar venda.')
   } finally {
@@ -2471,6 +2481,9 @@ function novaVenda() {
   entregaNome.value = ''; entregaTelefone.value = ''; entregaEndereco.value = ''
   entregaCep.value = ''; ultimoCepBuscado = ''
   dialogComprovante.value = false
+  for (const g of numerosGerados.value)
+    imprimirCupomSorteio({ numeros: g.numeros, premio: g.premio, texto: g.textoCupom, nome: g.nome, telefone: g.telefone ?? '' })
+  numerosGerados.value = []
   // Se a venda gerou direito ao sorteio, abre agora o cupom (após fechar o comprovante).
   if (sorteioPendente.value) {
     sorteioPendente.value = false

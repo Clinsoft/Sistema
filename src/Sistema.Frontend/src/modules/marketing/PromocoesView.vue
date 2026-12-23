@@ -55,7 +55,7 @@
         </template>
         <template #item.desconto="{ item }">
           <span v-if="item.tipo === 'Sorteio'" class="font-weight-bold text-deep-purple">
-            cupom ≥ R$ {{ fmt(item.valorMinimoPedido) }}
+            {{ item.cumulativo ? '1 nº a cada' : 'cupom ≥' }} R$ {{ fmt(item.valorMinimoPedido) }}
           </span>
           <span v-else class="font-weight-bold text-error">
             {{ item.tipoDesconto === 'Percentual' ? item.desconto + '%' : 'R$ ' + fmt(item.desconto) }}
@@ -203,7 +203,18 @@
                     <v-text-field v-model.number="form.valorMinimoPedido"
                       label="Valor mínimo da compra p/ ganhar cupom (R$)"
                       type="number" prefix="R$" variant="outlined" density="compact"
-                      hint="Ex.: 30 = a cada compra de R$30 o cliente ganha 1 cupom" persistent-hint />
+                      hint="Compra abaixo deste valor não participa" persistent-hint />
+                  </v-col>
+                  <v-col cols="12" md="6">
+                    <v-switch v-model="form.cumulativo" color="deep-purple" density="compact" hide-details
+                      label="1 número a cada múltiplo desse valor" />
+                    <div class="text-caption text-medium-emphasis">
+                      {{ form.cumulativo ? 'Ex.: mínimo R$ 80, compra de R$ 160 = 2 números.' : 'Desligado: 1 número por compra.' }}
+                    </div>
+                  </v-col>
+                  <v-col cols="12">
+                    <v-textarea v-model="form.textoCupom" label="Regras impressas no cupom (opcional)"
+                      variant="outlined" density="compact" rows="4" counter="1000" maxlength="1000" />
                   </v-col>
                 </v-row>
                 <div class="text-caption text-medium-emphasis mt-2">
@@ -241,7 +252,7 @@
                     <div class="d-flex gap-4">
                       <v-switch v-model="form.apenasClube" label="Exclusivo para membros do Clube"
                         color="purple" density="compact" hide-details />
-                      <v-switch v-model="form.cumulativo" label="Acumulável com outras promoções"
+                      <v-switch v-if="form.tipo !== 'Sorteio'" v-model="form.cumulativo" label="Acumulável com outras promoções"
                         color="teal" density="compact" hide-details />
                     </div>
                   </v-col>
@@ -436,7 +447,7 @@ const formPadrao = () => ({
   aplicaEm: 'Todos', referenciaId: null as string | null,
   qtdeLeve: 3, qtdePague: 2, valorMinimoPedido: 0, limiteUso: 0,
   apenasClube: false, cumulativo: false,
-  localEstoqueId: null as string | null,
+  localEstoqueId: null as string | null, textoCupom: '',
 })
 const form = ref(formPadrao())
 

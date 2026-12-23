@@ -48,6 +48,7 @@ public class PromocaoConfiguration : IEntityTypeConfiguration<Promocao>
         b.Property(p => p.AplicaEm).HasMaxLength(20).IsRequired();
         b.Property(p => p.Desconto).HasPrecision(18, 2);
         b.Property(p => p.ValorMinimoPedido).HasPrecision(18, 2);
+        b.Property(p => p.TextoCupom).HasMaxLength(1000);
     }
 }
 

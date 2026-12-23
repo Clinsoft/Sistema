@@ -29,6 +29,9 @@ public class Promocao : Entity
     public bool ApenasClube { get; private set; }
     public bool Cumulativo { get; private set; }
 
+    /// <summary>Regras curtas impressas no cupom (só para Tipo = Sorteio).</summary>
+    public string? TextoCupom { get; private set; }
+
     public int QtdeUsada { get; private set; }
     public bool Ativa { get; private set; } = true;
 
@@ -38,7 +41,7 @@ public class Promocao : Entity
         decimal desconto, DateTime dataInicio, DateTime? dataFim,
         string aplicaEm, Guid? referenciaId,
         int qtdeLeve, int qtdePague, decimal valorMinimoPedido, int limiteUso,
-        bool apenasClube, bool cumulativo, Guid? localEstoqueId = null)
+        bool apenasClube, bool cumulativo, Guid? localEstoqueId = null, string? textoCupom = null)
         => new()
         {
             EmpresaId = empresaId,
@@ -57,13 +60,14 @@ public class Promocao : Entity
             LimiteUso = limiteUso,
             ApenasClube = apenasClube,
             Cumulativo = cumulativo,
+            TextoCupom = string.IsNullOrWhiteSpace(textoCupom) ? null : textoCupom.Trim(),
             Ativa = true,
         };
 
     public void Editar(string nome, string tipo, string tipoDesconto, decimal desconto,
         DateTime dataInicio, DateTime? dataFim, string aplicaEm, Guid? referenciaId,
         int qtdeLeve, int qtdePague, decimal valorMinimoPedido, int limiteUso,
-        bool apenasClube, bool cumulativo, Guid? localEstoqueId = null)
+        bool apenasClube, bool cumulativo, Guid? localEstoqueId = null, string? textoCupom = null)
     {
         Nome = nome;
         Tipo = tipo;
@@ -80,6 +84,7 @@ public class Promocao : Entity
         LimiteUso = limiteUso;
         ApenasClube = apenasClube;
         Cumulativo = cumulativo;
+        TextoCupom = string.IsNullOrWhiteSpace(textoCupom) ? null : textoCupom.Trim();
         AtualizadoEm = DateTime.UtcNow;
     }
 
@@ -87,6 +92,17 @@ public class Promocao : Entity
     {
         Ativa = ativa;
         AtualizadoEm = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Quantos números da sorte uma compra dá direito. Com <see cref="Cumulativo"/> é 1 número a cada
+    /// múltiplo do valor mínimo (a sobra não vale para outra compra); sem ele, 1 número por compra.
+    /// </summary>
+    public int NumerosDaSorte(decimal totalCompra)
+    {
+        if (Tipo != "Sorteio" || totalCompra < ValorMinimoPedido) return 0;
+        if (!Cumulativo || ValorMinimoPedido <= 0) return 1;
+        return (int)Math.Floor(totalCompra / ValorMinimoPedido);
     }
 
     public void RegistrarUso() => QtdeUsada++;

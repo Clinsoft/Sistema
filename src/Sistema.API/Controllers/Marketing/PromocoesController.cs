@@ -34,7 +34,7 @@ public class PromocoesController(SistemaDbContext db) : ControllerBase
             p.Id, p.Nome, p.Tipo, p.TipoDesconto, p.Desconto,
             p.DataInicio, p.DataFim, p.AplicaEm, p.ReferenciaId,
             p.QtdeLeve, p.QtdePague, p.ValorMinimoPedido, p.LimiteUso,
-            p.ApenasClube, p.Cumulativo, p.QtdeUsada, p.LocalEstoqueId,
+            p.ApenasClube, p.Cumulativo, p.QtdeUsada, p.LocalEstoqueId, p.TextoCupom,
             status = p.StatusCalculado(),
         });
 
@@ -243,7 +243,7 @@ public class PromocoesController(SistemaDbContext db) : ControllerBase
             req.Desconto, ParseData(req.DataInicio) ?? DateTime.Today, ParseData(req.DataFim),
             req.AplicaEm ?? "Todos", req.ReferenciaId,
             req.QtdeLeve, req.QtdePague, req.ValorMinimoPedido, req.LimiteUso,
-            req.ApenasClube, req.Cumulativo, req.LocalEstoqueId);
+            req.ApenasClube, req.Cumulativo, req.LocalEstoqueId, req.TextoCupom);
 
         db.Promocoes.Add(promo);
         await db.SaveChangesAsync(ct);
@@ -261,7 +261,7 @@ public class PromocoesController(SistemaDbContext db) : ControllerBase
             ParseData(req.DataInicio) ?? promo.DataInicio, ParseData(req.DataFim),
             req.AplicaEm ?? "Todos", req.ReferenciaId,
             req.QtdeLeve, req.QtdePague, req.ValorMinimoPedido, req.LimiteUso,
-            req.ApenasClube, req.Cumulativo, req.LocalEstoqueId);
+            req.ApenasClube, req.Cumulativo, req.LocalEstoqueId, req.TextoCupom);
 
         await db.SaveChangesAsync(ct);
         return NoContent();
@@ -309,6 +309,7 @@ public record PromocaoRequest(
     int LimiteUso = 0,
     bool ApenasClube = false,
     bool Cumulativo = false,
-    Guid? LocalEstoqueId = null);
+    Guid? LocalEstoqueId = null,
+    string? TextoCupom = null);
 
 public record StatusRequest(string Status);

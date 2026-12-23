@@ -90,14 +90,16 @@
           :class="{ 'pdv-sorteio-bar--ok': total > 0 && total >= s.valorMinimoPedido }">
           <v-icon size="20" class="mr-2">mdi-ticket-confirmation-outline</v-icon>
           <span>
-            <strong>SORTEIO:</strong> compras a partir de
-            <strong>R$ {{ fmt(s.valorMinimoPedido) }}</strong> concorrem a
+            <strong>SORTEIO:</strong>{{ ' ' }}
+            <template v-if="s.cumulativo">cada <strong>R$ {{ fmt(s.valorMinimoPedido) }}</strong> na mesma compra dá 1 número da sorte para{{ ' ' }}</template>
+            <template v-else>compras a partir de <strong>R$ {{ fmt(s.valorMinimoPedido) }}</strong> concorrem a{{ ' ' }}</template>
             <strong>{{ s.nome }}</strong>.
             <template v-if="total > 0 && total < s.valorMinimoPedido">
               Faltam <strong>R$ {{ fmt(s.valorMinimoPedido - total) }}</strong> para o cliente concorrer — ofereça mais um item!
             </template>
             <template v-else-if="total > 0 && total >= s.valorMinimoPedido">
-              ✅ Cliente <strong>JÁ concorre</strong> — gere o cupom ao finalizar!
+              ✅ Cliente <strong>JÁ concorre<template v-if="s.cumulativo"> com {{ textoNumeros(numerosDaSorte(s, total)) }}</template></strong> — gere o cupom ao finalizar!
+              <template v-if="s.cumulativo">Faltam <strong>R$ {{ fmt((numerosDaSorte(s, total) + 1) * s.valorMinimoPedido - total) }}</strong> para mais 1.</template>
             </template>
             <template v-else>
               Ofereça o cupom ao cliente!
@@ -636,7 +638,8 @@
         </v-card-title>
         <v-card-text class="pa-4 pt-2">
           <v-alert type="success" variant="tonal" density="compact" class="mb-3">
-            Compra de <b>R$ {{ fmt(scValor) }}</b> — concorre a <b>{{ sorteioAtivo?.nome }}</b>.
+            Compra de <b>R$ {{ fmt(scValor) }}</b> — concorre a <b>{{ sorteioAtivo?.nome }}</b>
+            com <b>{{ textoNumeros(numerosDaSorte(sorteioAtivo, scValor)) }}</b>.
             Preencha os dados para gerar o cupom.
           </v-alert>
           <v-text-field v-model="scNome" label="Nome *" variant="outlined" density="compact"
@@ -2222,6 +2225,14 @@ const gerandoCupom = ref(false)
 const sorteioPendente = ref(false)
 const scTelefoneOk = computed(() => scTelefone.value.replace(/\D/g, '').length >= 10)
 
+// Mesma conta do backend (Promocao.NumerosDaSorte), só para exibir; quem vale é a API.
+function numerosDaSorte(s: any, valor: number): number {
+  const minimo = Number(s?.valorMinimoPedido || 0)
+  if (valor < minimo) return 0
+  return s?.cumulativo && minimo > 0 ? Math.floor(Math.round(valor * 100) / Math.round(minimo * 100)) : 1
+}
+const textoNumeros = (n: number) => n === 1 ? '1 número da sorte' : `${n} números da sorte`
+
 function checarSorteio(vendaId: string, totalVenda: number) {
   // Elegíveis: sorteios cuja compra mínima foi atingida (pega o de maior faixa).
   const elegiveis = sorteios.value
@@ -2271,10 +2282,10 @@ async function gerarCupomSorteio() {
       valorCompra: scValor.value,
     })
     imprimirCupomSorteio({
-      numero: r.data.numero, premio: r.data.premio,
+      numeros: r.data.numeros, premio: r.data.premio, texto: r.data.textoCupom,
       nome: scNome.value.trim(), telefone,
     })
-    notif.ok(`Cupom nº ${r.data.numero} gerado para o sorteio "${r.data.premio}".`)
+    notif.ok(`${r.data.numeros.length === 1 ? 'Número' : 'Números'} ${r.data.numeros.join(', ')} para o sorteio "${r.data.premio}".`)
     dialogSorteio.value = false
   } catch (e: any) {
     notif.erro(e?.response?.data?.mensagem ?? 'Erro ao gerar o cupom do sorteio.')
@@ -2282,7 +2293,8 @@ async function gerarCupomSorteio() {
 }
 
 // Imprime o cupom do sorteio na impressora térmica (via iframe oculto).
-function imprimirCupomSorteio(c: { numero: number; premio: string; nome: string; telefone: string }) {
+function imprimirCupomSorteio(c: { numeros: number[]; premio: string; texto?: string | null; nome: string; telefone: string }) {
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const dt = new Date().toLocaleString('pt-BR')
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     @page { size: 80mm auto; margin: 4mm; }
@@ -2295,18 +2307,20 @@ function imprimirCupomSorteio(c: { numero: number; premio: string; nome: string;
     .lbl { font-size: 11px; color: #333; }
     .val { font-size: 14px; font-weight: 600; }
     .small { font-size: 10px; color: #444; }
+    .regras { font-size: 11px; white-space: pre-line; }
   </style></head><body>
     <div class="c premio">🎟️ CUPOM DE SORTEIO</div>
-    <div class="c premio">${c.premio}</div>
+    <div class="c premio">${esc(c.premio)}</div>
     <div class="lin"></div>
-    <div class="c lbl">Cupom nº</div>
-    <div class="c num">${String(c.numero).padStart(5, '0')}</div>
+    <div class="c lbl">${c.numeros.length === 1 ? 'Número da sorte' : c.numeros.length + ' números da sorte'}</div>
+    ${c.numeros.map(n => `<div class="c num">${String(n).padStart(5, '0')}</div>`).join('')}
     <div class="lin"></div>
     <div class="lbl">Nome</div>
-    <div class="val">${c.nome}</div>
+    <div class="val">${esc(c.nome)}</div>
     <div class="lbl" style="margin-top:4px">Telefone</div>
     <div class="val">${mascararTelefone(c.telefone)}</div>
     <div class="lin"></div>
+    ${c.texto ? `<div class="regras">${esc(c.texto)}</div><div class="lin"></div>` : ''}
     <div class="c small">${dt}</div>
     <div class="c small">Boa sorte! Guarde este cupom.</div>
   </body></html>`

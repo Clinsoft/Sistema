@@ -52,6 +52,34 @@ public class ClienteRepository(SistemaDbContext db) : BaseRepository<Cliente>(db
     public static string SomenteDigitos(string? v)
         => string.IsNullOrEmpty(v) ? string.Empty : new string(v.Where(char.IsDigit).ToArray());
 
+    public async Task<Cliente?> ObterDuplicadoAsync(Guid empresaId, string? nome, string? cpfCnpj, string? telefone,
+        string? celular, DateTime? nascimento, Guid? ignorarId = null, CancellationToken ct = default)
+    {
+        var ativos = _set.AsNoTracking().Where(c => c.EmpresaId == empresaId && c.Ativo && c.Id != ignorarId);
+
+        var doc = SomenteDigitos(cpfCnpj);
+        if (doc.Length >= 11)
+        {
+            var porDoc = await ativos.Where(c => c.CpfCnpj != null &&
+                    c.CpfCnpj.Replace("-", "").Replace(" ", "").Replace(".", "").Replace("/", "") == doc)
+                .OrderBy(c => c.CriadoEm).FirstOrDefaultAsync(ct);
+            if (porDoc is not null) return porDoc;
+        }
+
+        foreach (var chave in new[] { Cliente.ChaveTelefone(telefone), Cliente.ChaveTelefone(celular) }.Distinct())
+        {
+            if (chave is null) continue;
+            // O banco filtra pelos 4 últimos dígitos (a máscara nunca os separa); a regra completa roda em memória.
+            var fim = chave[^4..];
+            var candidatos = await ativos
+                .Where(c => (c.Telefone != null && c.Telefone.Contains(fim)) || (c.Celular != null && c.Celular.Contains(fim)))
+                .OrderBy(c => c.CriadoEm).ToListAsync(ct);
+            var igual = candidatos.FirstOrDefault(c => c.EhMesmaPessoa(nome, telefone, celular, nascimento));
+            if (igual is not null) return igual;
+        }
+        return null;
+    }
+
     public async Task<int> ContarAtivosAsync(Guid empresaId, CancellationToken ct = default)
         => await _set.CountAsync(c => c.EmpresaId == empresaId && c.Ativo, ct);
 

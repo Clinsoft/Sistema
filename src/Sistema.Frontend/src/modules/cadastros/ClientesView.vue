@@ -327,7 +327,7 @@ async function reativar(item: any) {
     await api.post(`/clientes/${item.id}/reativar`)
     notif.ok('Cliente reativado.')
     await carregar()
-  } catch { notif.erro('Erro ao reativar.') }
+  } catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao reativar.') }
 }
 
 onMounted(async () => {

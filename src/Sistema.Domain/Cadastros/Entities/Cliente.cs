@@ -123,6 +123,37 @@ public class Cliente : Entity
         return true;
     }
 
+    /// <summary>Telefone reduzido a DDD + 8 últimos dígitos: ignora máscara, "55", zero à frente e o 9º dígito.
+    /// Null quando não dá para identificar (sem DDD ou com dígitos a mais).</summary>
+    public static string? ChaveTelefone(string? telefone)
+    {
+        var d = new string((telefone ?? "").Where(char.IsAsciiDigit).ToArray());
+        if (d.Length >= 12 && d.StartsWith("55")) d = d[2..];
+        else if (d.StartsWith('0')) d = d[1..];
+        return d.Length is 10 or 11 ? d[..2] + d[^8..] : null;
+    }
+
+    /// <summary>Mesma pessoa = mesmo telefone + mesma data de nascimento. Se faltar a data em um dos
+    /// lados, vale o começo do primeiro nome. Datas diferentes = familiares que dividem o telefone.</summary>
+    public bool EhMesmaPessoa(string? nome, string? telefone, string? celular, DateTime? nascimento)
+    {
+        var minhas = new[] { ChaveTelefone(Telefone), ChaveTelefone(Celular) };
+        var outras = new[] { ChaveTelefone(telefone), ChaveTelefone(celular) };
+        if (!minhas.Any(k => k is not null && outras.Contains(k))) return false;
+        if (DataNascimento.HasValue && nascimento.HasValue)
+            return DataNascimento.Value.Date == nascimento.Value.Date;
+        var inicio = InicioDoNome(Nome);
+        return inicio.Length > 0 && inicio == InicioDoNome(nome);
+    }
+
+    private static string InicioDoNome(string? nome)
+    {
+        var letras = (nome ?? "").Trim().Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => char.IsLetter(c) || c == ' ').ToArray();
+        var primeiro = new string(letras).Split(' ')[0].ToLowerInvariant();
+        return primeiro.Length > 3 ? primeiro[..3] : primeiro;
+    }
+
     public void AdicionarPontos(int pontos) => PontosFidelidade += pontos;
     public void RetirarPontos(int pontos) => PontosFidelidade = Math.Max(0, PontosFidelidade - pontos);
     public void Desativar() => Ativo = false;

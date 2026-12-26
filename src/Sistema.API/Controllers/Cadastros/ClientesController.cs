@@ -16,6 +16,15 @@ namespace Sistema.API.Controllers.Cadastros;
 public class ClientesController(IMediator mediator, IClienteRepository repo,
     SistemaDbContext db, IUnitOfWork uow) : ControllerBase
 {
+    // Clique duplo no Salvar manda dois pedidos juntos: um espera o outro para o segundo enxergar o cadastro.
+    private static readonly SemaphoreSlim TravaCadastro = new(1, 1);
+
+    private ConflictObjectResult Duplicado(Domain.Cadastros.Entities.Cliente c) => Conflict(new
+    {
+        mensagem = $"Cliente já cadastrado: {c.Nome}. Use o cadastro que já existe.",
+        duplicado = new { c.Id, c.Nome, c.Telefone, c.Celular, c.CpfCnpj, c.LocalEstoqueId }
+    });
+
     [HttpGet]
     public async Task<IActionResult> Listar(
         [FromQuery] Guid empresaId, [FromQuery] string? termo,
@@ -64,13 +73,21 @@ public class ClientesController(IMediator mediator, IClienteRepository repo,
     [HttpPost]
     public async Task<IActionResult> Criar([FromBody] CriarClienteCommand cmd, CancellationToken ct)
     {
-        var id = await mediator.Send(cmd, ct);
-        return CreatedAtAction(nameof(ObterPorId), new { id }, new { id });
+        await TravaCadastro.WaitAsync(ct);
+        try
+        {
+            var igual = await repo.ObterDuplicadoAsync(cmd.EmpresaId, cmd.Nome, cmd.CpfCnpj, cmd.Telefone,
+                cmd.Celular, cmd.DataNascimento, ct: ct);
+            if (igual is not null) return Duplicado(igual);
+            var id = await mediator.Send(cmd, ct);
+            return CreatedAtAction(nameof(ObterPorId), new { id }, new { id });
+        }
+        finally { TravaCadastro.Release(); }
     }
 
     /// <summary>
     /// Garante que a pessoa (colaborador ou fornecedor) exista como cliente.
-    /// Idempotente: se já houver cliente com o mesmo CPF/CNPJ, retorna o existente;
+    /// Idempotente: se já houver cliente com o mesmo CPF/CNPJ ou telefone, retorna o existente;
     /// caso contrário, cria com os dados básicos. Usado pela opção "também é cliente".
     /// </summary>
     [HttpPost("garantir")]
@@ -78,9 +95,10 @@ public class ClientesController(IMediator mediator, IClienteRepository repo,
     {
         var doc = string.IsNullOrWhiteSpace(req.CpfCnpj) ? null : req.CpfCnpj.Trim();
 
-        var existente = await db.Clientes.AsNoTracking().FirstOrDefaultAsync(c =>
-            c.EmpresaId == req.EmpresaId &&
-            (doc != null ? c.CpfCnpj == doc : c.Nome == req.Nome), ct);
+        var existente = await repo.ObterDuplicadoAsync(req.EmpresaId, req.Nome, doc, req.Telefone, null, null, ct: ct)
+            ?? await db.Clientes.AsNoTracking().Where(c => c.EmpresaId == req.EmpresaId &&
+                (doc != null ? c.CpfCnpj == doc : c.Nome == req.Nome))
+                .OrderByDescending(c => c.Ativo).FirstOrDefaultAsync(ct);
         if (existente is not null)
             return Ok(new { id = existente.Id, jaExistia = true });
 
@@ -99,6 +117,14 @@ public class ClientesController(IMediator mediator, IClienteRepository repo,
     {
         var cliente = await repo.ObterPorIdAsync(id, ct)
             ?? throw new KeyNotFoundException("Cliente não encontrado.");
+        // Só confere quando muda o que identifica a pessoa; corrigir endereço etc. nunca é barrado.
+        if (cliente.Ativo && (cliente.Telefone != req.Telefone || cliente.Celular != req.Celular
+            || cliente.DataNascimento?.Date != req.DataNascimento?.Date || cliente.CpfCnpj != req.CpfCnpj))
+        {
+            var igual = await repo.ObterDuplicadoAsync(cliente.EmpresaId, req.Nome, req.CpfCnpj, req.Telefone,
+                req.Celular, req.DataNascimento, id, ct);
+            if (igual is not null) return Duplicado(igual);
+        }
         cliente.AtualizarDados(req.Nome, req.Email, req.Telefone, req.Celular,
             req.Logradouro, req.Numero, req.Complemento, req.Bairro,
             req.Cidade, req.Uf, req.Cep, req.LimiteCredito, req.Classificacao,
@@ -126,6 +152,9 @@ public class ClientesController(IMediator mediator, IClienteRepository repo,
     {
         var cliente = await repo.ObterPorIdAsync(id, ct)
             ?? throw new KeyNotFoundException("Cliente não encontrado.");
+        var igual = await repo.ObterDuplicadoAsync(cliente.EmpresaId, cliente.Nome, cliente.CpfCnpj, cliente.Telefone,
+            cliente.Celular, cliente.DataNascimento, id, ct);
+        if (igual is not null) return Duplicado(igual);
         cliente.Reativar();
         repo.Atualizar(cliente);
         await uow.SalvarAsync(ct);

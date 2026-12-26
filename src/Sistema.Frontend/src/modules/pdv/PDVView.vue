@@ -2205,7 +2205,7 @@ async function salvarNovoCliente() {
       cpfCnpj: doc || null,
       dataNascimento: ncNascimento.value || null,
       localEstoqueId: sessaoAtual.value?.localEstoqueId ?? auth.lojaAtualId ?? null,
-    })
+    }, { _quiet: true })
     const novo: Cliente = { id: r.data.id ?? r.data, nome, telefone, cpfCnpj: doc || null }
     clientes.value = [novo, ...clientes.value]
     clienteId.value = novo.id
@@ -2213,6 +2213,16 @@ async function salvarNovoCliente() {
     dialogNovoCliente.value = false
     notif.ok(`Cliente "${nome}" cadastrado e selecionado.`)
   } catch (e: any) {
+    // Já tem cadastro (mesmo telefone/nascimento ou CPF): usa o existente na venda.
+    const dup = e?.response?.status === 409 ? e.response.data?.duplicado : null
+    if (dup) {
+      clientes.value = [dup, ...clientes.value.filter(c => c.id !== dup.id)]
+      clienteId.value = dup.id
+      buscaCliente.value = ''
+      dialogNovoCliente.value = false
+      notif.ok(`${dup.nome} já tinha cadastro e foi selecionado na venda.`)
+      return
+    }
     notif.erro(e?.response?.data?.mensagem ?? e?.response?.data?.title ?? 'Erro ao cadastrar cliente.')
   } finally { salvandoCliente.value = false }
 }
@@ -2276,6 +2286,11 @@ async function gerarCupomSorteio() {
         tipoPessoa: doc.length === 14 ? 'Juridica' : 'Fisica',
         telefone, cpfCnpj: doc || null, dataNascimento: scNascimento.value || null,
         localEstoqueId: sessaoAtual.value?.localEstoqueId ?? auth.lojaAtualId ?? null,
+      }, { _quiet: true }).catch((e: any) => {
+        // Já tem cadastro: o número da sorte vai para ele.
+        const dup = e?.response?.status === 409 ? e.response.data?.duplicado : null
+        if (dup) return { data: dup }
+        throw e
       })
       cid = rc.data.id ?? rc.data
     }

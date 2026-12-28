@@ -24,7 +24,7 @@
         <div v-for="lj in apuracao.lojas" :key="lj.lojaId" class="mb-5">
           <div class="d-flex align-center ga-3 mb-2 flex-wrap">
             <div class="text-subtitle-1 font-weight-bold">{{ lj.loja }}</div>
-            <v-chip size="small" :color="lj.percentLoja >= 100 ? 'success' : lj.percentLoja >= 90 ? 'amber-darken-2' : 'error'" variant="tonal">
+            <v-chip size="small" :color="lj.percentLoja >= metaCheia ? 'success' : lj.percentLoja >= metaMinima ? 'amber-darken-2' : 'error'" variant="tonal">
               Loja {{ fmt(lj.faturamentoLoja) }} / {{ fmt(lj.metaLoja) }} · {{ pct(lj.percentLoja) }}%
             </v-chip>
             <v-tooltip v-if="lj.projecaoLoja" location="top"
@@ -57,7 +57,7 @@
                 <tr v-for="c in lj.colaboradores" :key="c.colaboradorId">
                   <td class="font-weight-medium">{{ c.colaborador }}</td>
                   <td class="text-right">{{ fmt(c.vendaIndividual) }} <span class="text-caption text-medium-emphasis">/ {{ fmt(c.metaIndividual) }}</span></td>
-                  <td class="text-right" :class="c.percentIndividual >= 100 ? 'text-success' : c.percentIndividual >= 90 ? 'text-amber-darken-2' : 'text-error'">{{ pct(c.percentIndividual) }}%</td>
+                  <td class="text-right" :class="c.percentIndividual >= metaCheia ? 'text-success' : c.percentIndividual >= metaMinima ? 'text-amber-darken-2' : 'text-error'">{{ pct(c.percentIndividual) }}%</td>
                   <td class="text-center">
                     <v-tooltip v-if="c.projecao" location="top"
                       :text="'Projeção do mês: R$ ' + fmt(c.projecao.projecao) + (c.projecao.falta > 0 ? ' · falta R$ ' + fmt(c.projecao.falta) + ' (R$ ' + fmt(c.projecao.porDia) + '/dia)' : '')">
@@ -263,7 +263,7 @@
             <v-switch v-model="eleg.higieneGrave" color="error" label="Falha grave de higiene" hide-details inset />
             <v-switch v-model="eleg.rotinaNaoExecutada" color="error" label="Rotina mínima não executada" hide-details inset />
             <v-switch v-model="eleg.reclamacaoRelevante" color="error" label="Reclamação relevante de cliente" hide-details inset />
-            <v-switch v-model="eleg.desligadoAntesPagamento" color="error" label="Contrato encerrado antes do pagamento (Cláusula 7.5)" hide-details inset />
+            <v-switch v-model="eleg.desligadoAntesPagamento" color="error" :label="`Contrato encerrado antes do pagamento (Cláusula ${ano >= 2027 ? '7.3' : '7.5'})`" hide-details inset />
           </div>
         </v-card>
         <div class="d-flex justify-end">
@@ -331,6 +331,10 @@
       </v-card>
       <v-card rounded="lg" class="pa-4">
         <div class="text-subtitle-2 font-weight-bold mb-3">Regras gerais</div>
+        <v-alert type="info" variant="tonal" density="compact" class="mb-3">
+          Das vendas de janeiro de 2027 em diante, o prêmio exige 103% da meta da loja e da individual, sem faixa reduzida.
+          Os campos "Redutor" e "Ativação" valem só para os meses até dezembro de 2026.
+        </v-alert>
         <div class="mb-2">
           <v-switch v-model="cfg.valorBaseDinamico" color="amber-darken-2" hide-details inset density="compact"
             label="Valor base proporcional ao faturamento (não fere a margem da loja)" />
@@ -363,6 +367,9 @@ const notif = useNotifStore()
 const aba = ref('apuracao')
 const mes = ref(new Date().getMonth() + 1)
 const ano = ref(new Date().getFullYear())
+// De janeiro/2027 em diante o prêmio exige 103% (sem faixa reduzida); antes, 90% com proporcional até 100%.
+const metaMinima = computed(() => ano.value >= 2027 ? 103 : 90)
+const metaCheia = computed(() => ano.value >= 2027 ? 103 : 100)
 const salvando = ref(false)
 const meses = [
   { value: 1, label: 'Janeiro' }, { value: 2, label: 'Fevereiro' }, { value: 3, label: 'Março' },

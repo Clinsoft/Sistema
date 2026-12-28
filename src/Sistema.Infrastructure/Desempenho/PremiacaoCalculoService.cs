@@ -215,7 +215,7 @@ public class PremiacaoCalculoService(SistemaDbContext db, MetaEfetivaService met
             }
 
             var res = CalculoPremiacao.Calcular(u.Id, u.Nome, loja, fat, metaLoja, vendaInd, metaInd,
-                perf, avalsU.Count, cfg, valorBaseLoja, apu, descValidade, descWhats, descValidadeLanc);
+                perf, avalsU.Count, cfg, valorBaseLoja, apu, ano, descValidade, descWhats, descValidadeLanc);
             var pctLoja = metaLoja > 0 ? Math.Round(fat / metaLoja * 100, 1) : 0;
             lista.Add(new PremiacaoLinha(res, lojas.TryGetValue(loja, out var ln) ? ln : "—", loja, fat, metaLoja, pctLoja, avalsU));
         }

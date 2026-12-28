@@ -29,15 +29,27 @@ public class PremiacaoCalculoService(SistemaDbContext db, MetaEfetivaService met
             .Select(g => new { Loja = g.Key, Total = g.Sum(v => v.Total) }).ToListAsync(ct))
             .ToDictionary(x => x.Loja, x => x.Total);
 
-        // Nº de colaboradores da loja para dividir a meta individual = quadro ATIVO atual
-        // (atendentes/vendedores cadastrados na loja), não os vendedores do mês base.
-        var vendedoresAtivos = (await db.Usuarios.AsNoTracking()
-            .Where(u => u.EmpresaId == empresaId && u.Ativo && u.LocalEstoqueId != null
+        // Nº de colaboradores que divide a meta individual = equipe que trabalhou NAQUELE mês
+        // (quem saiu depois conta; quem entrou depois não). Ver EquipeDoMes.
+        var pessoas = await db.Usuarios.AsNoTracking()
+            .Where(u => u.EmpresaId == empresaId && u.LocalEstoqueId != null
                 && (u.Perfil == "Atendente" || u.Perfil == "Vendedor"))
-            .GroupBy(u => u.LocalEstoqueId!.Value)
-            .Select(g => new { Loja = g.Key, Qtd = g.Count() })
+            .Select(u => new { u.Id, Loja = u.LocalEstoqueId!.Value, u.Ativo, u.CriadoEm })
+            .ToListAsync(ct);
+        var vendasPessoa = (await db.Vendas.AsNoTracking()
+            .Where(v => v.EmpresaId == empresaId && v.Status == StatusVenda.Finalizada && v.VendedorId != null)
+            .GroupBy(v => v.VendedorId!.Value)
+            .Select(g => new { Id = g.Key, Primeira = g.Min(v => v.DataHora), Ultima = g.Max(v => v.DataHora) })
             .ToListAsync(ct))
-            .ToDictionary(x => x.Loja, x => x.Qtd);
+            .ToDictionary(x => x.Id);
+        var equipeMes = pessoas.GroupBy(p => p.Loja).ToDictionary(g => g.Key, g => EquipeDoMes.Contar(ano, mes,
+            g.Select(p =>
+            {
+                var venda = vendasPessoa.GetValueOrDefault(p.Id);
+                // Sem nenhuma venda: o ativo conta desde o cadastro; o inativo não chegou a trabalhar.
+                var inicioTrab = venda?.Primeira ?? (p.Ativo ? p.CriadoEm : (DateTime?)null);
+                return (inicioTrab, p.Ativo ? (DateTime?)null : venda?.Ultima);
+            })));
 
         var overrides = await db.MetasPremiacaoLoja.AsNoTracking()
             .Where(x => x.EmpresaId == empresaId && x.Ano == ano && x.Mes == mes)
@@ -64,14 +76,14 @@ public class PremiacaoCalculoService(SistemaDbContext db, MetaEfetivaService met
         {
             var fat = fatBase.TryGetValue(loja, out var f) ? f : 0m;
             var media = Math.Round(fat / cfg.MesesBaseMeta, 2);
-            var vend = vendedoresAtivos.TryGetValue(loja, out var vv) ? vv : 0;
+            var vend = equipeMes.TryGetValue(loja, out var vv) ? vv : 0;
             if (overrides.TryGetValue(loja, out var ov))
                 // Override manual de premiação (se alguém gravar uma meta específica) ainda vence.
                 dict[loja] = new MetaResolvida(ov.MetaLoja, ov.MetaIndividual, media, vend, true);
             else if (planejamento.TryGetValue(loja, out var metaPlan) && metaPlan > 0m)
             {
                 // Puxa a meta do planejamento anual, aplica o reajuste "sobe se bater"
-                // (nunca abaixo do plano); individual = meta ÷ colaboradores ativos.
+                // (nunca abaixo do plano); individual = meta ÷ equipe do mês.
                 var fator = fatoresReajuste.GetValueOrDefault(loja, 1m);
                 var metaEfet = MetaEfetivaService.Aplicar(metaPlan, fator);
                 var metaInd = Math.Round(metaEfet / Math.Max(1, vend), 2);
@@ -79,7 +91,7 @@ public class PremiacaoCalculoService(SistemaDbContext db, MetaEfetivaService met
             }
             else
             {
-                // Meta automática = faturamento do mês anterior × Fator (100%); individual = meta ÷ colaboradores ativos.
+                // Meta automática = faturamento do mês anterior × Fator (100%); individual = meta ÷ equipe do mês.
                 var metaLoja = Math.Round(media * cfg.FatorMetaLoja / 100m, 2);
                 var metaInd = Math.Round(metaLoja / Math.Max(1, vend), 2);
                 dict[loja] = new MetaResolvida(metaLoja, metaInd, media, vend, false);

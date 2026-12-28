@@ -168,6 +168,27 @@ public record ResultadoPremio(
     decimal Premio, decimal DescontoValidade = 0, decimal DescontoAtendimentoWhatsApp = 0,
     decimal DescontoValidadeLancamento = 0);
 
+/// <summary>Equipe que divide a meta individual do mês.</summary>
+public static class EquipeDoMes
+{
+    /// <summary>Tamanho da equipe no mês, proporcional aos dias que cada pessoa esteve na loja e arredondado
+    /// (ex.: 2 o mês todo + 1 até o dia 10 = 2,3 → 2). Fim nulo = continua na equipe; início nulo = não trabalhou.</summary>
+    public static int Contar(int ano, int mes, IEnumerable<(DateTime? Inicio, DateTime? Fim)> pessoas)
+    {
+        var primeiro = new DateTime(ano, mes, 1);
+        var ultimo = primeiro.AddMonths(1).AddDays(-1);
+        var dias = 0;
+        foreach (var (inicio, fim) in pessoas)
+        {
+            if (inicio is null) continue;
+            var de = inicio.Value.Date > primeiro ? inicio.Value.Date : primeiro;
+            var ate = fim is not null && fim.Value.Date < ultimo ? fim.Value.Date : ultimo;
+            if (ate >= de) dias += (ate - de).Days + 1;
+        }
+        return (int)Math.Round((decimal)dias / ultimo.Day, MidpointRounding.AwayFromZero);
+    }
+}
+
 /// <summary>Fórmula do prêmio (cláusulas 3ª–6ª do Regulamento).</summary>
 public static class CalculoPremiacao
 {

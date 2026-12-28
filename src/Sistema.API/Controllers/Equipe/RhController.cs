@@ -99,7 +99,7 @@ public class RhController(SistemaDbContext db) : ControllerBase
         {
             var d = (r.DataVencimento.Date - hoje).Days;
             lista.Add(new("rescisao", d < 0 ? "vencida" : d <= 3 ? "urgente" : "atencao", r.ColaboradorId ?? Guid.Empty,
-                r.Descricao.Replace("Rescisão (previsão) — ", ""), NomeLoja(r.LocalEstoqueId),
+                r.Descricao.Replace("Rescisão (previsão) — ", "").Replace("Rescisão — ", ""), NomeLoja(r.LocalEstoqueId),
                 d < 0 ? "Rescisão ATRASADA" : $"Pagar rescisão até {r.DataVencimento:dd/MM}",
                 $"R$ {r.ValorOriginal:N2}. Prazo legal de 10 dias após o último dia (art. 477) — atraso gera multa de 1 salário. Checklist: aviso/pedido assinado, exame demissional, baixa no eSocial/CTPS digital, guia do FGTS.",
                 r.DataVencimento.ToString("yyyy-MM-dd"), d, null));
@@ -114,14 +114,14 @@ public class RhController(SistemaDbContext db) : ControllerBase
         foreach (var u in inativos.Where(x => !EhSocio(x.Cargo)))
         {
             var temResc = await db.LancamentosFinanceiros.AsNoTracking()
-                .AnyAsync(l => l.EmpresaId == empresaId && l.ColaboradorId == u.Id && l.Descricao.StartsWith("Rescisão")
+                .AnyAsync(l => l.EmpresaId == empresaId && (l.ColaboradorId == u.Id || l.Descricao.Contains(u.Nome)) && l.Descricao.StartsWith("Rescisão")
                     && l.Status != StatusLancamento.Cancelado, ct);
             if (temResc) continue;
             var prazo = u.AtualizadoEm!.Value.Date.AddDays(10);
             var d = (prazo - hoje).Days;
             lista.Add(new("rescisao", d < 0 ? "vencida" : "urgente", u.Id, u.Nome, NomeLoja(u.LocalEstoqueId),
                 "Desativada sem rescisão lançada",
-                $"O cadastro foi desativado em {u.AtualizadoEm.Value.AddHours(-3):dd/MM}. Se ela foi desligada, faça a previsão da rescisão (RH → Colaboradores → 🧮) — o prazo é de 10 dias após o último dia trabalhado.",
+                $"O cadastro foi desativado em {u.AtualizadoEm.Value.AddHours(-3):dd/MM}. Se ela foi desligada, clique em Lançar rescisão e informe o valor do contador — o prazo é de 10 dias após o último dia trabalhado.",
                 prazo.ToString("yyyy-MM-dd"), d, null));
         }
 

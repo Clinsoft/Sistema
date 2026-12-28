@@ -31,6 +31,7 @@
             <v-progress-linear :model-value="feitos(c) / itens.length * 100" :color="c.concluido ? 'success' : 'orange'" class="mb-2" />
             <v-alert v-if="!c.itens.rescisaoPaga" :type="diasAte(c.prazo) <= 3 ? 'error' : 'info'" variant="tonal" density="compact" class="mb-2 text-body-2">
               Pagar a rescisão até <b>{{ fmtD(c.prazo) }}</b> ({{ diaSemana(c.prazo) }}{{ diasAte(c.prazo) < 0 ? ' — ATRASADA' : '' }})
+              <div class="mt-1"><v-btn size="small" variant="tonal" prepend-icon="mdi-cash-minus" @click="rescisaoRef?.abrir(c.usuarioId)">Lançar valor da rescisão</v-btn></div>
             </v-alert>
             <v-alert v-if="!c.dataComunicacao || !c.temArquivo || c.diasNaEscala" type="warning" variant="tonal" density="compact" class="mb-2 text-body-2">
               <div v-if="!c.dataComunicacao">Falta informar o dia do pedido ou da dispensa.</div>
@@ -58,6 +59,8 @@
       </v-col>
     </v-row>
     <div v-if="dados && !dados.checklists.length" class="text-center text-medium-emphasis pa-6">Nenhum desligamento em andamento.</div>
+
+    <LancarRescisaoDialog ref="rescisaoRef" />
 
     <v-dialog v-model="dlg" max-width="620" scrollable>
       <v-card v-if="form">
@@ -100,6 +103,7 @@ import { ref, computed, onMounted } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
+import LancarRescisaoDialog from './LancarRescisaoDialog.vue'
 import PedidoExame from './PedidoExame.vue'
 import { lojaPedeExame } from './mensagemExame'
 
@@ -109,6 +113,7 @@ const dados = ref<any>(null)
 const colaboradores = ref<any[]>([])
 const itens = ref<string[]>([])
 const dlg = ref(false)
+const rescisaoRef = ref<InstanceType<typeof LancarRescisaoDialog> | null>(null)
 const form = ref<any>(null)
 const salvando = ref(false)
 const rotulos: Record<string, string> = {

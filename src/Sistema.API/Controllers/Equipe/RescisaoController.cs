@@ -193,6 +193,57 @@ public class RescisaoController(SistemaDbContext db) : ControllerBase
         }, null, u.Nome, u.LocalEstoqueId, liquido, fgtsMes + multa, venc);
     }
 
+    private const string JaLancadaMsg = "A rescisão desta pessoa já está em Contas a Pagar. Edite ou cancele a conta existente para lançar de novo.";
+
+    /// <summary>Conta de rescisão não cancelada da pessoa (inclusive a digitada à mão, sem beneficiário).</summary>
+    private Task<LancamentoFinanceiro?> JaLancada(Guid empresaId, Guid usuarioId, string nome, CancellationToken ct)
+        => db.LancamentosFinanceiros.AsNoTracking().FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.Tipo == TipoLancamento.ContaPagar
+            && l.Status != StatusLancamento.Cancelado
+            && (((l.Descricao.StartsWith("Rescisão")) && (l.ColaboradorId == usuarioId || l.Descricao.Contains(nome)))
+                || (l.Descricao.StartsWith("FGTS rescisório") && l.ColaboradorId == usuarioId)), ct);
+
+    public record ContadorReq(Guid UsuarioId, decimal Liquido, DateTime Vencimento, decimal? Fgts, DateTime? VencimentoFgts);
+
+    /// <summary>Nome, loja e prazo legal (pelo desligamento) para abrir o lançamento já preenchido.</summary>
+    [HttpGet("contador/{usuarioId:guid}")]
+    public async Task<IActionResult> DadosContador(Guid usuarioId, CancellationToken ct)
+    {
+        var u = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(x => x.Id == usuarioId, ct);
+        if (u is null) return NotFound(new { mensagem = "Colaboradora não encontrada." });
+        var ck = await db.ChecklistsDesligamento.AsNoTracking().FirstOrDefaultAsync(c => c.EmpresaId == u.EmpresaId && c.UsuarioId == u.Id, ct);
+        var loja = await db.LocaisEstoque.AsNoTracking().Where(l => l.Id == u.LocalEstoqueId).Select(l => l.Nome).FirstOrDefaultAsync(ct);
+        var prazo = ck is null ? (DateTime?)null : DesligamentoService.Prazo(DesligamentoService.InicioPrazo(ck),
+            await DesligamentoService.Feriados(db, u.EmpresaId, u.LocalEstoqueId, ct));
+        var conta = await JaLancada(u.EmpresaId, u.Id, u.Nome, ct);
+        return Ok(new { nome = u.Nome, loja, prazo = prazo?.ToString("yyyy-MM-dd"),
+            existente = conta is null ? null : new { conta.Descricao, conta.ValorOriginal, vencimento = conta.DataVencimento.ToString("yyyy-MM-dd") } });
+    }
+
+    /// <summary>Lança em Contas a Pagar os valores oficiais informados pelo contador (sem cálculo do sistema).</summary>
+    [HttpPost("lancar-contador")]
+    public async Task<IActionResult> LancarContador([FromBody] ContadorReq r, CancellationToken ct)
+    {
+        var u = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(x => x.Id == r.UsuarioId, ct);
+        if (u is null) return NotFound(new { mensagem = "Colaboradora não encontrada." });
+        if (r.Liquido <= 0) return BadRequest(new { mensagem = "Informe o valor líquido da rescisão." });
+        if (r.Vencimento.Year < 2020) return BadRequest(new { mensagem = "Informe o vencimento." });
+        if (r.Fgts < 0) return BadRequest(new { mensagem = "Valor do FGTS inválido." });
+        if (await JaLancada(u.EmpresaId, u.Id, u.Nome, ct) is not null) return BadRequest(new { mensagem = JaLancadaMsg });
+
+        var doc = $"RESCISAO {u.Id:N}"[..20];
+        void Lancar(string desc, decimal valor, DateTime venc, string categoria, string beneficiario)
+        {
+            var l = LancamentoFinanceiro.Criar(u.EmpresaId, TipoLancamento.ContaPagar, desc, R(valor), venc.Date,
+                documentoOrigem: doc, colaboradorId: u.Id, localEstoqueId: u.LocalEstoqueId);
+            l.DefinirClassificacao(categoria, beneficiario, "Valor informado pelo contador.");
+            db.LancamentosFinanceiros.Add(l);
+        }
+        Lancar($"Rescisão — {u.Nome}", r.Liquido, r.Vencimento, "Pessoas", u.Nome);
+        if (r.Fgts > 0) Lancar($"FGTS rescisório — {u.Nome}", r.Fgts.Value, r.VencimentoFgts ?? r.Vencimento, "Impostos", "FGTS Digital");
+        await db.SaveChangesAsync(ct);
+        return Ok(new { contas = r.Fgts > 0 ? 2 : 1 });
+    }
+
     /// <summary>Lança a rescisão prevista em Contas a Pagar (líquido + FGTS/multa), na loja da colaboradora.</summary>
     [HttpPost("lancar")]
     public async Task<IActionResult> Lancar([FromBody] PreverReq r, CancellationToken ct)
@@ -203,11 +254,8 @@ public class RescisaoController(SistemaDbContext db) : ControllerBase
         var doc = $"RESCISAO {r.UsuarioId:N}"[..20];
         var descLiq = $"Rescisão (previsão) — {c.nome}";
         var descFgts = $"FGTS rescisório (previsão) — {c.nome}";
-        var existentes = await db.LancamentosFinanceiros
-            .Where(l => l.EmpresaId == u.EmpresaId && (l.Descricao == descLiq || l.Descricao == descFgts) && l.Status != StatusLancamento.Cancelado)
-            .Select(l => l.Descricao).ToListAsync(ct);
-        if (existentes.Count > 0)
-            return BadRequest(new { mensagem = "A rescisão desta colaboradora já foi lançada em Contas a Pagar. Cancele a anterior para lançar de novo." });
+        if (await JaLancada(u.EmpresaId, u.Id, u.Nome, ct) is not null)
+            return BadRequest(new { mensagem = JaLancadaMsg });
 
         var l1 = LancamentoFinanceiro.Criar(u.EmpresaId, TipoLancamento.ContaPagar, descLiq, c.liquido, c.venc,
             documentoOrigem: doc, colaboradorId: u.Id, localEstoqueId: c.loja);

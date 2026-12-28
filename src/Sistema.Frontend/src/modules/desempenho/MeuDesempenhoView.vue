@@ -43,8 +43,8 @@
             <div class="text-h6">R$ {{ fmt(d.vendaIndividual) }}</div>
             <div class="text-caption text-medium-emphasis">de R$ {{ fmt(d.metaIndividual) }}</div>
             <v-progress-linear :model-value="Math.min(100, d.percentIndividual)" height="8" rounded class="mt-2"
-              :color="d.percentIndividual >= 100 ? 'success' : d.percentIndividual >= 90 ? 'amber-darken-2' : 'error'" />
-            <div class="text-caption mt-1" :class="corPct(d.percentIndividual)">{{ pct(d.percentIndividual) }}% da meta</div>
+              :color="d.percentIndividual >= metaCheia ? 'success' : d.percentIndividual >= metaMinima ? 'amber-darken-2' : 'error'" />
+            <div class="text-caption mt-1" :class="corPct(d.percentIndividual)">{{ pct(d.percentIndividual) }}% da meta (mínimo para o prêmio: {{ metaMinima }}%)</div>
           </v-card>
         </v-col>
         <v-col cols="12" sm="4">
@@ -53,8 +53,8 @@
             <div class="text-h6">R$ {{ fmt(d.faturamentoLoja) }}</div>
             <div class="text-caption text-medium-emphasis">de R$ {{ fmt(d.metaLoja) }}</div>
             <v-progress-linear :model-value="Math.min(100, d.percentLoja)" height="8" rounded class="mt-2"
-              :color="d.percentLoja >= 100 ? 'success' : d.percentLoja >= 90 ? 'amber-darken-2' : 'error'" />
-            <div class="text-caption mt-1" :class="corPct(d.percentLoja)">{{ pct(d.percentLoja) }}% da meta</div>
+              :color="d.percentLoja >= metaCheia ? 'success' : d.percentLoja >= metaMinima ? 'amber-darken-2' : 'error'" />
+            <div class="text-caption mt-1" :class="corPct(d.percentLoja)">{{ pct(d.percentLoja) }}% da meta (mínimo para o prêmio: {{ metaMinima }}%)</div>
           </v-card>
         </v-col>
         <v-col cols="12" sm="4">
@@ -239,7 +239,10 @@ const meses = [
 ]
 const fmt = (v: number) => (v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
 const pct = (v: number) => (v ?? 0).toFixed(1)
-const corPct = (v: number) => v >= 100 ? 'text-success' : v >= 90 ? 'text-amber-darken-2' : 'text-error'
+// De janeiro/2027 em diante o prêmio exige 103% (sem faixa reduzida); antes, 90% com proporcional até 100%.
+const metaMinima = computed(() => ano.value >= 2027 ? 103 : 90)
+const metaCheia = computed(() => ano.value >= 2027 ? 103 : 100)
+const corPct = (v: number) => v >= metaCheia.value ? 'text-success' : v >= metaMinima.value ? 'text-amber-darken-2' : 'text-error'
 const fmtData = (s: string) => new Date(s + 'T12:00:00').toLocaleDateString('pt-BR')
 const corNivel = (n: string) => n === 'Consistente' ? 'success' : n === 'Parcial' ? 'amber-darken-2' : 'grey'
 function grupos(a: any) {

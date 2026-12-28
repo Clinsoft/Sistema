@@ -197,13 +197,18 @@ public static class EquipeDoMes
 /// <summary>Fórmula do prêmio (cláusulas 3ª–6ª do Regulamento).</summary>
 public static class CalculoPremiacao
 {
+    /// <summary>Regulamento 3.0 (vendas de janeiro/2027 em diante): mínimo de 103% da meta da loja e da individual,
+    /// sem faixa reduzida nem proporcional. Antes disso valem os percentuais da configuração.</summary>
+    public const decimal MinimoMeta = 103m;
+    public static bool ExigeMinimoMeta(int ano) => ano >= 2027;
+
     public static ResultadoPremio Calcular(
         Guid colaboradorId, string nome, Guid localEstoqueId,
         decimal faturamentoLoja, decimal metaLoja,
         decimal vendaIndividual, decimal metaIndividual,
         decimal performancePercent, int semanasAvaliadas,
         ConfiguracaoPremiacao cfg, decimal valorBaseLoja,
-        ApuracaoMensalPremiacao? apuracao,
+        ApuracaoMensalPremiacao? apuracao, int ano,
         decimal descontoValidade = 0, decimal descontoAtendimentoWhatsApp = 0,
         decimal descontoValidadeLancamento = 0)
     {
@@ -216,23 +221,28 @@ public static class CalculoPremiacao
             && !apuracao.FaltaInjustificada && !apuracao.Advertencia && apuracao.ExecucaoMinima);
         var temCorte = apuracao?.TemCorte ?? false;
 
+        var regra103 = ExigeMinimoMeta(ano);
+        var cheio = regra103 ? MinimoMeta : 100m;
+        var minLoja = regra103 ? MinimoMeta : cfg.ThresholdLoja;
+        var minInd = regra103 ? MinimoMeta : cfg.ThresholdIndividual;
+
         // Base pela ativação da loja (usa o valor base da loja — fixo ou dinâmico por faturamento).
-        decimal baseLoja = percLoja >= 100 ? valorBaseLoja
-            : percLoja >= cfg.ThresholdLoja ? Math.Round(valorBaseLoja * cfg.RedutorPercent / 100m, 2)
+        decimal baseLoja = percLoja >= cheio ? valorBaseLoja
+            : percLoja >= minLoja ? Math.Round(valorBaseLoja * cfg.RedutorPercent / 100m, 2)
             : 0m;
 
         // Fator pela ativação individual.
-        decimal fatorInd = percInd >= 100 ? 1m
-            : percInd >= cfg.ThresholdIndividual ? Math.Round(percInd / 100m, 4)
+        decimal fatorInd = percInd >= cheio ? 1m
+            : percInd >= minInd ? Math.Round(percInd / 100m, 4)
             : 0m;
 
         string? motivo = null;
         decimal premio;
-        if (apuracao?.DesligadoAntesPagamento == true) { premio = 0; motivo = "Contrato encerrado antes do pagamento (Cláusula 7.5)"; }
+        if (apuracao?.DesligadoAntesPagamento == true) { premio = 0; motivo = $"Contrato encerrado antes do pagamento (Cláusula {(regra103 ? "7.3" : "7.5")})"; }
         else if (!elegivel) { premio = 0; motivo = "Não elegível (presença/falta/advertência/execução mínima)"; }
         else if (temCorte) { premio = 0; motivo = "Corte automático (Cláusula 6ª)"; }
-        else if (baseLoja == 0) { premio = 0; motivo = $"Loja abaixo de {cfg.ThresholdLoja:0}% da meta"; }
-        else if (fatorInd == 0) { premio = 0; motivo = $"Venda individual abaixo de {cfg.ThresholdIndividual:0}% da meta"; }
+        else if (baseLoja == 0) { premio = 0; motivo = $"Loja abaixo de {minLoja:0}% da meta"; }
+        else if (fatorInd == 0) { premio = 0; motivo = $"Venda individual abaixo de {minInd:0}% da meta"; }
         else { premio = Math.Round(baseLoja * fatorInd * (performancePercent / 100m), 2); }
 
         return new ResultadoPremio(

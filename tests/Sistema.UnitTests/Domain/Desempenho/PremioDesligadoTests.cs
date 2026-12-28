@@ -13,8 +13,22 @@ public class PremioDesligadoTests
         var a = ApuracaoMensalPremiacao.Criar(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 2026, 10);
         a.MarcarDesligamento(desligado);
         var r = CalculoPremiacao.Calcular(Guid.NewGuid(), "Ana", Guid.NewGuid(), 100, 100, 50, 50, 100, 4,
-            ConfiguracaoPremiacao.Padrao(Guid.NewGuid()), 400, a);
+            ConfiguracaoPremiacao.Padrao(Guid.NewGuid()), 400, a, 2026);
         Assert.Equal(esperado, r.Premio);
         Assert.Equal(desligado, r.Motivo?.Contains("7.5") ?? false);
+    }
+
+    [Theory]
+    [InlineData(2026, 90, 100, 320)]   // regra antiga: loja 90% paga 80%
+    [InlineData(2026, 100, 90, 360)]   // regra antiga: individual proporcional
+    [InlineData(2027, 102.9, 110, 0)]
+    [InlineData(2027, 110, 102.9, 0)]
+    [InlineData(2027, 103, 103, 400)]
+    public void Minimo_de_103_vale_a_partir_de_2027(int ano, decimal loja, decimal individual, decimal esperado)
+    {
+        var r = CalculoPremiacao.Calcular(Guid.NewGuid(), "Ana", Guid.NewGuid(), loja, 100, individual, 100, 100, 4,
+            ConfiguracaoPremiacao.Padrao(Guid.NewGuid()), 400, null, ano);
+        Assert.Equal(esperado, r.Premio);
+        if (ano == 2027 && esperado == 0) Assert.Contains("103%", r.Motivo);
     }
 }

@@ -13,12 +13,15 @@ public class RegulamentoPagamentoTests
     {
         var t = Texto(2027, 1);
         Assert.Contains("vendas de janeiro de 2027, a apuração será feita em fevereiro de 2027 e o pagamento será efetuado em 29 de março de 2027", t);
-        Assert.Contains("conforme a Cláusula 1.4: 29 de março de 2027)", t);
+        Assert.Contains("no mínimo 103% da Meta da Loja", t);
+        Assert.Contains("tiver sido dispensado, com ou sem justa causa", t);
+        Assert.DoesNotContain("90%", t);
+        Assert.DoesNotContain("{", t);
         Assert.Contains("efetuado no dia 28 do mês subsequente à apuração. Se o dia 28 cair em final de semana", t);
         Assert.DoesNotContain("28º dia útil", t);
         Assert.Contains("efetuado em 28 de abril de 2027", Texto(2027, 2));    // quarta
         Assert.Contains("efetuado em 30 de agosto de 2027", Texto(2027, 6));   // 28 é sábado
-        Assert.Equal("2.1", RegulamentoPremiacao.VersaoDe(2027, 1));
+        Assert.Equal("3.0", RegulamentoPremiacao.VersaoDe(2027, 1));
     }
 
     [Fact]

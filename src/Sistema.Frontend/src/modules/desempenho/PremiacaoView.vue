@@ -263,6 +263,7 @@
             <v-switch v-model="eleg.higieneGrave" color="error" label="Falha grave de higiene" hide-details inset />
             <v-switch v-model="eleg.rotinaNaoExecutada" color="error" label="Rotina mínima não executada" hide-details inset />
             <v-switch v-model="eleg.reclamacaoRelevante" color="error" label="Reclamação relevante de cliente" hide-details inset />
+            <v-switch v-model="eleg.desligadoAntesPagamento" color="error" label="Contrato encerrado antes do pagamento (Cláusula 7.5)" hide-details inset />
           </div>
         </v-card>
         <div class="d-flex justify-end">

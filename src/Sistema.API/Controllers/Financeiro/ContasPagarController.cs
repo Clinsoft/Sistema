@@ -351,13 +351,14 @@ public class ContasPagarController(
             .ToDictionaryAsync(f => f.Id, f => new { f.RazaoSocial, f.Cnpj }, ct);
         var colabIds = candidatas.Where(l => l.ColaboradorId.HasValue).Select(l => l.ColaboradorId!.Value).Distinct().ToList();
         var colabs = await db.Usuarios.AsNoTracking().Where(u => colabIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.Nome, ct);
+            .ToDictionaryAsync(u => u.Id, u => new { u.Nome, u.Cpf }, ct);
 
         string NomeBenef(LancamentoFinanceiro l) =>
             l.FornecedorId.HasValue && forns.TryGetValue(l.FornecedorId.Value, out var f) ? f.RazaoSocial
-            : l.ColaboradorId.HasValue && colabs.TryGetValue(l.ColaboradorId.Value, out var cn) ? cn : "";
+            : l.ColaboradorId.HasValue && colabs.TryGetValue(l.ColaboradorId.Value, out var cn) ? cn.Nome : "";
         string DocBenef(LancamentoFinanceiro l) =>
-            l.FornecedorId.HasValue && forns.TryGetValue(l.FornecedorId.Value, out var f) ? (f.Cnpj ?? "") : "";
+            l.FornecedorId.HasValue && forns.TryGetValue(l.FornecedorId.Value, out var f) ? (f.Cnpj ?? "")
+            : l.ColaboradorId.HasValue && colabs.TryGetValue(l.ColaboradorId.Value, out var cp) ? (cp.Cpf ?? "") : "";
 
         var dir = Path.Combine("wwwroot", "uploads", "comprovantes");
         Directory.CreateDirectory(dir);
@@ -404,7 +405,8 @@ public class ContasPagarController(
                         else if (alvo > 0 && Math.Abs(alvo - valor.Value) <= alvo * 0.02m) score += 60;
                     }
                     var docConta = SomenteDigitos(DocBenef(l));
-                    bool docBate = docConta.Length >= 11 && docs.Contains(docConta);
+                    bool docBate = docConta.Length >= 11 && docs.Any(d => d == docConta
+                        || (d.Length == 6 && docConta.Length == 11 && docConta.Contains(d)));   // Pix: CPF mascarado (***.568.638-**)
                     if (docBate) score += 60;
                     var nome = NomeBenef(l);
                     int nomeOverlap = 0;
@@ -569,6 +571,21 @@ public class ContasPagarController(
     private static (decimal? valor, DateTime? data, DateTime? venc, List<string> nomes, List<string> docs) ParsePagina(string texto)
     {
         var t = (texto ?? "").Replace('\n', ' ').Replace('\r', ' ');
+
+        // ─── Itaú — "Comprovante de Transferência" (Pix/transferência via Sispag) ──
+        // 1 página por pagamento; o CPF do recebedor vem mascarado e a chave Pix pode ser o próprio CPF/CNPJ.
+        if (Regex.IsMatch(t, @"comprovante de transfer[eê]ncia", RegexOptions.IgnoreCase)
+            && Campo(t, @"nome do (?:recebedor|favorecido)\s*:\s*(.{3,80}?)\s*(?=chave\s*:|CPF\s*/\s*CNPJ|institui[cç][aã]o\s*:|ag[eê]ncia)") is { Length: > 0 } nomeTr)
+        {
+            var docsTr = new List<string>();
+            var chave = SomenteDigitos(Campo(t, @"chave\s*:\s*([\d\.\/-]{11,18})(?!\d)"));
+            if (chave.Length is 11 or 14) docsTr.Add(chave);
+            var docTr = SomenteDigitos(Campo(t, @"CPF\s*/\s*CNPJ do (?:recebedor|favorecido)\s*:\s*([\d\.\/\*-]{11,20})"));
+            if (docTr.Length is 6 or 11 or 14 && !docsTr.Contains(docTr)) docsTr.Add(docTr);
+            return (ParseMoeda(Campo(t, @"valor\s*:\s*R?\$?\s*([\d\.]+,\d{2})") ?? ""),
+                ParseData(Campo(t, @"data da transfer[eê]ncia\s*:\s*(\d{2}/\d{2}/\d{4})") ?? Campo(t, @"transa[cç][aã]o efetuada em\s*(\d{2}/\d{2}/\d{4})")),
+                null, [nomeTr], docsTr);
+        }
 
         // ─── Itaú — layout novo do app/internet banking ──────────────────────────
         // Cobre "comprovante de pagamento de boleto" (boleto) E "...QR Code" (PIX).

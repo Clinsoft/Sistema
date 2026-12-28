@@ -109,7 +109,7 @@
         <template #item.actions="{ item }">
           <v-btn icon="mdi-pencil-outline" size="x-small" variant="text"
             color="primary" title="Editar" @click="abrirEdicao(item)" />
-          <v-btn v-if="item.ativo && item.salario" icon="mdi-calculator-variant-outline" size="x-small" variant="text"
+          <v-btn v-if="item.salario" icon="mdi-calculator-variant-outline" size="x-small" variant="text"
             color="amber-darken-3" title="Prever rescisão" @click="rescisaoRef?.abrir({ id: item.id, nome: item.nome })" />
           <v-btn v-if="item.temAcesso" icon="mdi-lock-reset" size="x-small" variant="text"
             color="warning" title="Alterar senha" @click="abrirSenha(item)" />

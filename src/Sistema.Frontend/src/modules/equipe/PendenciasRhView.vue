@@ -34,9 +34,9 @@
         </span>
         <v-btn v-if="p.tipo === 'ferias'" size="small" color="primary" variant="flat" prepend-icon="mdi-beach"
           @click="abrirFerias(p.usuarioId, p.nome, p.extra?.aquisitivoInicio, p.extra?.faltam)">Registrar férias</v-btn>
-        <v-btn v-else-if="p.tipo === 'rescisao'" size="small" variant="tonal" :to="p.titulo.startsWith('Desativada') ? '/cadastros/colaboradores' : '/financeiro/contas-pagar'">
-          {{ p.titulo.startsWith('Desativada') ? 'Prever rescisão' : 'Contas a Pagar' }}
-        </v-btn>
+        <v-btn v-else-if="p.tipo === 'rescisao' && p.titulo.startsWith('Desativada')" size="small" color="primary" variant="flat"
+          prepend-icon="mdi-cash-minus" @click="rescisaoRef?.abrir(p.usuarioId)">Lançar rescisão</v-btn>
+        <v-btn v-else-if="p.tipo === 'rescisao'" size="small" variant="tonal" to="/financeiro/contas-pagar">Contas a Pagar</v-btn>
         <v-btn v-else-if="['aso','treinamento'].includes(p.tipo)" size="small" variant="tonal" :to="`/equipe/pasta?u=${p.usuarioId}`">Abrir pasta</v-btn>
         <v-btn v-else-if="p.tipo === 'ponto'" size="small" variant="tonal" to="/equipe/ponto">Ponto</v-btn>
         <v-btn v-else-if="p.tipo === 'avaliacao'" size="small" color="primary" variant="flat" :to="`/equipe/avaliacoes?u=${p.usuarioId}&ref=${p.extra?.referencia}`">Avaliar</v-btn>
@@ -88,6 +88,8 @@
       </v-table>
     </v-card>
 
+    <LancarRescisaoDialog ref="rescisaoRef" @salvo="carregar" />
+
     <!-- registrar férias -->
     <v-dialog v-model="dlg" max-width="500">
       <v-card v-if="form">
@@ -122,10 +124,12 @@ import { ref, onMounted } from 'vue'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
+import LancarRescisaoDialog from './LancarRescisaoDialog.vue'
 
 const auth = useAuthStore()
 const notif = useNotifStore()
 const pend = ref<any[]>([])
+const rescisaoRef = ref<InstanceType<typeof LancarRescisaoDialog> | null>(null)
 const feriasLista = ref<any[]>([])
 const carregando = ref(false)
 const hojeIso = new Date().toISOString().slice(0, 10)

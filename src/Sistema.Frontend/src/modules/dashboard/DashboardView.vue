@@ -24,6 +24,26 @@
       </v-col>
     </v-row>
 
+    <!-- Markup · Lucro bruto · Lucro líquido (mesma base do DRE: mês e loja escolhidos) -->
+    <v-row class="mt-1">
+      <v-col v-for="card in cardsLucro" :key="card.titulo" cols="12" sm="4">
+        <v-card rounded="xl" elevation="1" to="/financeiro/dre" height="100%">
+          <v-card-text class="d-flex align-center pa-4">
+            <v-avatar :color="card.cor" size="52" class="mr-4">
+              <v-icon :icon="card.icon" color="white" size="28" />
+            </v-avatar>
+            <div>
+              <div class="text-caption text-medium-emphasis">
+                {{ card.titulo }} — {{ calMesLabel }}{{ lojaAtualNome ? ` · ${lojaAtualNome}` : '' }}
+              </div>
+              <div class="text-h5 font-weight-bold" :class="card.classe">{{ card.valor }}</div>
+              <div class="text-caption text-medium-emphasis">{{ card.detalhe }}</div>
+            </div>
+          </v-card-text>
+        </v-card>
+      </v-col>
+    </v-row>
+
     <!-- FAIXA: Resultado do mês (Ponto de Equilíbrio · DRE) -->
     <v-row class="mt-1">
       <v-col cols="12" md="6">
@@ -1673,6 +1693,29 @@ const dreView = computed<DreData | null>(() => {
   return dre.value
 })
 watch(dreView, async () => { await nextTick(); renderizarGraficoDre() })
+
+const cardsLucro = computed(() => {
+  const d = dreView.value
+  const temVenda = !!d && d.receitaLiquida > 0
+  const temCusto = temVenda && d!.cmv > 0
+  const pct = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '% das vendas'
+  const hoje = new Date()
+  const mesAberto = anoRef.value === hoje.getFullYear() && mesNum.value === hoje.getMonth() + 1
+  const liquido = d?.resultadoOperacional ?? 0
+  return [
+    { titulo: 'Markup', icon: 'mdi-tag-arrow-up-outline', cor: 'deep-purple', classe: 'text-deep-purple',
+      valor: temCusto ? fmtNum(d!.receitaLiquida / d!.cmv) : '--',
+      detalhe: temCusto ? 'vendas ÷ custo dos produtos vendidos' : 'sem vendas no mês' },
+    { titulo: 'Lucro bruto', icon: 'mdi-cash-plus', cor: 'teal', classe: 'text-teal',
+      valor: temVenda ? fmt(d!.lucroBruto) : 'R$ --',
+      detalhe: temVenda ? pct(d!.margemBruta) : 'sem vendas no mês' },
+    { titulo: 'Lucro líquido', icon: 'mdi-cash-check', cor: !d ? 'grey' : liquido >= 0 ? 'success' : 'error',
+      classe: !d ? '' : liquido >= 0 ? 'text-success' : 'text-error',
+      valor: d ? fmt(liquido) : 'R$ --',
+      detalhe: (temVenda ? pct(d!.margemOperacional) : 'sem vendas no mês')
+        + (mesAberto ? ' · parcial: já conta as despesas do mês todo' : '') },
+  ]
+})
 
 let _dreTry = 0
 function renderizarGraficoDre() {

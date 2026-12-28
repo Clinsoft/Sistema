@@ -47,11 +47,13 @@ public class PastaRhController(SistemaDbContext db, IWebHostEnvironment env) : C
         var f = await db.FichasColaborador.AsNoTracking().FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.UsuarioId == usuarioId, ct);
         var regs = await db.RegistrosRh.AsNoTracking().Where(r => r.EmpresaId == empresaId && r.UsuarioId == usuarioId)
             .OrderByDescending(r => r.Data).ToListAsync(ct);
+        var (admissao, nascimento) = await DaAdmissao(usuarioId, empresaId, ct);
         return Ok(new
         {
+            admissao,
             ficha = new
             {
-                dataNascimento = f?.DataNascimento?.ToString("yyyy-MM-dd"), usaValeTransporte = f?.UsaValeTransporte ?? false,
+                dataNascimento = f?.DataNascimento?.ToString("yyyy-MM-dd") ?? nascimento, usaValeTransporte = f?.UsaValeTransporte ?? false,
                 valeTransporteDia = f?.ValeTransporteDia ?? 0,
             },
             registros = regs.Select(r => new
@@ -60,6 +62,39 @@ public class PastaRhController(SistemaDbContext db, IWebHostEnvironment env) : C
                 r.Descricao, temArquivo = r.Arquivo != null, r.ArquivoNome,
             }),
         });
+    }
+
+    /// <summary>Documentos do processo de admissão concluído (mesmo CPF): o que foi aceito no link e os arquivos enviados.
+    /// Só leitura: os originais continuam na admissão.</summary>
+    private async Task<(object? Admissao, string? Nascimento)> DaAdmissao(Guid usuarioId, Guid empresaId, CancellationToken ct)
+    {
+        static string So(string? s) => new((s ?? "").Where(char.IsDigit).ToArray());
+        var cpf = So(await db.Usuarios.AsNoTracking().Where(u => u.Id == usuarioId && u.EmpresaId == empresaId).Select(u => u.Cpf).FirstOrDefaultAsync(ct));
+        if (cpf.Length != 11) return (null, null);
+        var id = (await db.AdmissoesProcesso.AsNoTracking()
+                .Where(x => x.EmpresaId == empresaId && x.Etapa == AdmissaoProcesso.EtConcluido)
+                .OrderByDescending(x => x.FinalizadoEm).Select(x => new { x.Id, x.Cpf }).ToListAsync(ct))
+            .FirstOrDefault(x => So(x.Cpf) == cpf)?.Id;
+        if (id is null) return (null, null);
+        var p = await db.AdmissoesProcesso.AsNoTracking().FirstAsync(x => x.Id == id, ct);
+        var arquivos = await db.AdmissoesDocumento.AsNoTracking().Where(d => d.ProcessoId == p.Id).OrderBy(d => d.Tipo)
+            .Select(d => new { d.Id, d.Tipo, d.NomeOriginal, aso = d.Tipo == "ASO (exame admissional)" }).ToListAsync(ct);
+        var docs = await AdmissaoTextos.Documentos(db, p, ct);
+        string? nasc = null;
+        try
+        {
+            using var j = System.Text.Json.JsonDocument.Parse(p.DadosJson ?? "{}");
+            if (j.RootElement.TryGetProperty("dataNascimento", out var v) && DateTime.TryParse(v.GetString(), out var dn)) nasc = dn.ToString("yyyy-MM-dd");
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException) { /* sem nascimento */ }
+        return (new
+        {
+            p.Id, aceitoEm = p.TermosAceitosEm is DateTime a ? RhUtil.ParaBr(a).ToString("yyyy-MM-dd") : null, valeTransporte = p.OpcaoValeTransporte,
+            exameData = p.ExameData?.ToString("yyyy-MM-dd"),
+            aceitos = p.TermosTexto is null ? [] : docs.Where(d => d.Digital).Select(d => d.Titulo).ToList(),
+            // O Anexo IV (premiação) fica fora: vale o regulamento aceito todo mês no sistema.
+            imprimir = docs.Where(d => !d.Digital && d.Chave != "anexo4").Select(d => new { d.Chave, d.Titulo }), arquivos,
+        }, nasc);
     }
 
     public record FichaReq(Guid EmpresaId, DateTime? DataNascimento, bool UsaValeTransporte, decimal ValeTransporteDia);

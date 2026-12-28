@@ -41,7 +41,33 @@
                 <v-btn size="small" variant="tonal" prepend-icon="mdi-plus" @click="novoReg(sec.tipo)">Adicionar</v-btn>
               </v-card-title>
               <v-card-text>
-                <div v-if="!regsDe(sec.tipo).length" class="text-caption text-disabled">{{ sec.vazio }}</div>
+                <template v-if="adm && sec.tipo === 'Documento'">
+                  <div v-if="adm.aceitos.length" class="py-1 linha">
+                    <div class="d-flex align-center ga-2">
+                      <div class="flex-grow-1 text-body-2 font-weight-medium">Contrato e anexos da admissão
+                        <span class="text-caption text-medium-emphasis">· aceitos em {{ fmtD(adm.aceitoEm) }}</span></div>
+                      <v-btn size="small" variant="tonal" color="success" prepend-icon="mdi-eye" @click="abrirTermo('aceito')">Ver</v-btn>
+                    </div>
+                    <ul class="text-caption text-medium-emphasis pl-4"><li v-for="t in adm.aceitos" :key="t">{{ t }}</li></ul>
+                  </div>
+                  <div v-if="adm.valeTransporte" class="d-flex align-center ga-2 py-1 linha">
+                    <div class="flex-grow-1 text-body-2 font-weight-medium">Declaração de vale-transporte</div>
+                    <v-btn size="small" variant="tonal" color="success" prepend-icon="mdi-eye" @click="abrirTermo('vt')">Ver</v-btn>
+                  </div>
+                  <div v-if="adm.imprimir.length" class="py-1 linha">
+                    <div class="text-caption text-medium-emphasis">Para assinar no papel: imprima, colha a assinatura e anexe em Adicionar.</div>
+                    <v-btn v-for="d in adm.imprimir" :key="d.chave" size="small" variant="text" prepend-icon="mdi-printer" class="text-none"
+                      @click="abrirTermo(d.chave)">{{ d.titulo }}</v-btn>
+                  </div>
+                </template>
+                <div v-if="sec.tipo === 'ASO' && asosAdm.length" class="py-1 linha">
+                  <div v-for="a in asosAdm" :key="a.id" class="d-flex align-center ga-2">
+                    <div class="flex-grow-1 text-body-2 font-weight-medium">ASO enviado na admissão
+                      <span v-if="adm.exameData" class="text-caption text-medium-emphasis">· exame em {{ fmtD(adm.exameData) }}</span></div>
+                    <v-btn size="small" variant="tonal" color="success" prepend-icon="mdi-eye" @click="abrirArquivoAdm(a)">Ver</v-btn>
+                  </div>
+                </div>
+                <div v-if="!regsDe(sec.tipo).length && !(adm && sec.tipo === 'Documento') && !(asosAdm.length && sec.tipo === 'ASO')" class="text-caption text-disabled">{{ sec.vazio }}</div>
                 <div v-for="r in regsDe(sec.tipo)" :key="r.id" class="d-flex align-center ga-2 py-1" style="border-bottom: 1px solid rgba(0,0,0,.06)">
                   <div class="flex-grow-1">
                     <div class="text-body-2 font-weight-medium">{{ r.subtipo }} <span class="text-caption text-medium-emphasis">· {{ fmtD(r.data) }}</span></div>
@@ -56,6 +82,20 @@
                   <v-btn icon="mdi-pencil" size="x-small" variant="text" @click="editarReg(r)" />
                   <v-btn icon="mdi-delete" size="x-small" variant="text" color="error" @click="excluirReg(r)" />
                 </div>
+              </v-card-text>
+            </v-card>
+          </v-col>
+          <v-col v-if="adm" cols="12">
+            <v-card variant="outlined">
+              <v-card-title class="d-flex flex-wrap align-center text-subtitle-1 font-weight-bold">
+                <v-icon icon="mdi-card-account-details-outline" class="mr-2" color="primary" />Documentos pessoais (enviados na admissão)
+                <v-spacer />
+                <v-btn size="small" variant="tonal" prepend-icon="mdi-file-account-outline" @click="abrirTermo('ficha')">Ficha de admissão</v-btn>
+              </v-card-title>
+              <v-card-text>
+                <div v-if="!pessoaisAdm.length" class="text-caption text-disabled">Nenhum documento enviado.</div>
+                <v-btn v-for="a in pessoaisAdm" :key="a.id" size="small" variant="tonal" class="text-none mr-2 mb-2" prepend-icon="mdi-paperclip"
+                  :title="a.nomeOriginal" @click="abrirArquivoAdm(a)">{{ a.tipo }}</v-btn>
               </v-card-text>
             </v-card>
           </v-col>
@@ -162,6 +202,20 @@ const secoes = [
       'Validade e FEFO', 'Integração (procedimentos da loja)'], descricao: 'Carga horária / quem ministrou / observações' },
 ]
 const secao = (t: string) => secoes.find(s => s.tipo === t)
+const adm = computed(() => pasta.value?.admissao ?? null)
+const asosAdm = computed<any[]>(() => (adm.value?.arquivos ?? []).filter((a: any) => a.aso))
+const pessoaisAdm = computed<any[]>(() => (adm.value?.arquivos ?? []).filter((a: any) => !a.aso))
+// Abre a aba antes de buscar, senão o navegador bloqueia como pop-up
+async function abrirNaAba(url: string, tipo?: string) {
+  const w = window.open('', '_blank')
+  if (!w) { notif.erro('Libere pop-ups para ver o documento.'); return }
+  try {
+    const r = await api.get(url, { responseType: 'blob' })
+    w.location.href = URL.createObjectURL(tipo ? new Blob([r.data], { type: tipo }) : r.data)
+  } catch { w.close(); notif.erro('Documento não encontrado.') }
+}
+const abrirTermo = (chave: string) => abrirNaAba(`/admissao/${adm.value.id}/documento/${chave}`, 'text/html;charset=utf-8')
+const abrirArquivoAdm = (a: any) => abrirNaAba(`/admissao/documentos/${a.id}/arquivo`)
 const regsDe = (t: string) => (pasta.value?.registros ?? []).filter((r: any) => r.tipo === t)
 
 async function carregarColaboradores() {
@@ -278,3 +332,7 @@ async function carregarVt() {
 watch(aba, a => { if (a === 'vt') carregarVt() })
 onMounted(async () => { await carregarColaboradores(); if (uid.value) await carregarPasta(); carregarVt() })
 </script>
+
+<style scoped>
+.linha { border-bottom: 1px solid rgba(0, 0, 0, .06); }
+</style>

@@ -192,7 +192,18 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
             pontos = a.Pontos;
         }
         await db.SaveChangesAsync(ct);
-        return Ok(new { pontos, semanas = semanas.Count });
+        var contas = await ConcluirAsync(req.EmpresaId, req.ColaboradorId, inicio.Year, inicio.Month);
+        return Ok(new { pontos, semanas = semanas.Count, contas });
+    }
+
+    /// <summary>Mês encerrado com avaliação e elegibilidade salvas = apuração concluída: arquiva o demonstrativo
+    /// e lança o prêmio em Contas a Pagar.</summary>
+    private async Task<int> ConcluirAsync(Guid empresaId, Guid colaboradorId, int ano, int mes)
+    {
+        if (new DateTime(ano, mes, 1).AddMonths(1) > DateTime.Today) return 0;
+        if (!await db.ApuracoesPremiacao.AnyAsync(a => a.ColaboradorId == colaboradorId && a.Ano == ano && a.Mes == mes)
+            || !await db.AvaliacoesDesempenho.AnyAsync(a => a.ColaboradorId == colaboradorId && a.Ano == ano && a.Mes == mes)) return 0;
+        return (await arquivador.ArquivarAsync(empresaId, ano, mes, colaboradorId)).Contas;
     }
 
     /// <summary>Segundas-feiras de um mês (semanas que o mês contém).</summary>
@@ -221,7 +232,7 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
             req.ProdutoVencidoExposto, req.HigieneGrave, req.RotinaNaoExecutada, req.ReclamacaoRelevante, req.Observacao);
         if (req.DesligadoAntesPagamento.HasValue) a.MarcarDesligamento(req.DesligadoAntesPagamento.Value);
         await db.SaveChangesAsync(ct);
-        return NoContent();
+        return Ok(new { contas = await ConcluirAsync(req.EmpresaId, req.ColaboradorId, req.Ano, req.Mes) });
     }
 
     // ── Apuração / resultado (gestor vê todos) ────────────────────────────
@@ -538,8 +549,8 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
     [Authorize(Roles = "Administrador,Financeiro")]
     public async Task<IActionResult> Arquivar([FromQuery] Guid empresaId, [FromQuery] int ano, [FromQuery] int mes)
     {
-        var qtd = await arquivador.ArquivarAsync(empresaId, ano, mes);
-        return Ok(new { arquivados = qtd, competencia = $"{mes:00}/{ano}" });
+        var (qtd, contas) = await arquivador.ArquivarAsync(empresaId, ano, mes);
+        return Ok(new { arquivados = qtd, contas, competencia = $"{mes:00}/{ano}" });
     }
 
     [HttpGet("arquivo")]

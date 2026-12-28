@@ -202,6 +202,14 @@ public static class CalculoPremiacao
     public const decimal MinimoMeta = 103m;
     public static bool ExigeMinimoMeta(int ano) => ano >= 2027;
 
+    /// <summary>Pagamento das vendas do mês: dia 28 do mês seguinte ao da apuração (vendas de outubro → 28/12);
+    /// no fim de semana, passa para a segunda-feira.</summary>
+    public static DateTime DataPagamento(int ano, int mes)
+    {
+        var d = new DateTime(ano, mes, 28).AddMonths(2);
+        return d.DayOfWeek switch { DayOfWeek.Saturday => d.AddDays(2), DayOfWeek.Sunday => d.AddDays(1), _ => d };
+    }
+
     public static ResultadoPremio Calcular(
         Guid colaboradorId, string nome, Guid localEstoqueId,
         decimal faturamentoLoja, decimal metaLoja,

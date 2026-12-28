@@ -219,6 +219,7 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
         }
         a.Definir(req.PresencaPercent, req.FaltaInjustificada, req.Advertencia, req.ExecucaoMinima,
             req.ProdutoVencidoExposto, req.HigieneGrave, req.RotinaNaoExecutada, req.ReclamacaoRelevante, req.Observacao);
+        if (req.DesligadoAntesPagamento.HasValue) a.MarcarDesligamento(req.DesligadoAntesPagamento.Value);
         await db.SaveChangesAsync(ct);
         return NoContent();
     }
@@ -695,7 +696,8 @@ public record AvaliacaoRequest(Guid EmpresaId, Guid LocalEstoqueId, Guid Colabor
     int Abastecimento, int Organizacao, int Rotina, int Validade, int Perdas, int Armazenamento, string? Observacao);
 public record ApuracaoRequest(Guid EmpresaId, Guid LocalEstoqueId, Guid ColaboradorId, int Ano, int Mes,
     decimal PresencaPercent, bool FaltaInjustificada, bool Advertencia, bool ExecucaoMinima,
-    bool ProdutoVencidoExposto, bool HigieneGrave, bool RotinaNaoExecutada, bool ReclamacaoRelevante, string? Observacao);
+    bool ProdutoVencidoExposto, bool HigieneGrave, bool RotinaNaoExecutada, bool ReclamacaoRelevante, string? Observacao,
+    bool? DesligadoAntesPagamento = null);
 public record AceiteRequest(Guid EmpresaId, string? TermoVersao, string? TermoHash,
     string? FotoBase64, string? AssinaturaBase64, double? Latitude, double? Longitude, double? PrecisaoMetros,
     string? TextoRegulamento = null);

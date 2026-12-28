@@ -137,6 +137,9 @@ public class ApuracaoMensalPremiacao : Entity
     public bool RotinaNaoExecutada { get; private set; }
     public bool ReclamacaoRelevante { get; private set; }
 
+    /// <summary>Contrato encerrado (ex.: pedido de demissão) antes do pagamento — Cláusula 7.5: não recebe.</summary>
+    public bool DesligadoAntesPagamento { get; private set; }
+
     public string? Observacao { get; private set; }
 
     private ApuracaoMensalPremiacao() { }
@@ -152,6 +155,8 @@ public class ApuracaoMensalPremiacao : Entity
         RotinaNaoExecutada = rotinaNaoExecutada; ReclamacaoRelevante = reclamacaoRelevante;
         Observacao = observacao; AtualizadoEm = DateTime.UtcNow;
     }
+
+    public void MarcarDesligamento(bool desligado) { DesligadoAntesPagamento = desligado; AtualizadoEm = DateTime.UtcNow; }
 
     public bool TemCorte => FaltaInjustificada || ProdutoVencidoExposto || HigieneGrave
         || RotinaNaoExecutada || ReclamacaoRelevante;
@@ -223,7 +228,8 @@ public static class CalculoPremiacao
 
         string? motivo = null;
         decimal premio;
-        if (!elegivel) { premio = 0; motivo = "Não elegível (presença/falta/advertência/execução mínima)"; }
+        if (apuracao?.DesligadoAntesPagamento == true) { premio = 0; motivo = "Contrato encerrado antes do pagamento (Cláusula 7.5)"; }
+        else if (!elegivel) { premio = 0; motivo = "Não elegível (presença/falta/advertência/execução mínima)"; }
         else if (temCorte) { premio = 0; motivo = "Corte automático (Cláusula 6ª)"; }
         else if (baseLoja == 0) { premio = 0; motivo = $"Loja abaixo de {cfg.ThresholdLoja:0}% da meta"; }
         else if (fatorInd == 0) { premio = 0; motivo = $"Venda individual abaixo de {cfg.ThresholdIndividual:0}% da meta"; }

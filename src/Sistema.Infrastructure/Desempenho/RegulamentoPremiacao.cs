@@ -125,11 +125,7 @@ public static class RegulamentoPremiacao
         var inicio = new DateTime(ano, mes, 1);
         var comp = inicio.ToString("MMMM 'de' yyyy", PtBr);
         var mesApuracao = inicio.AddMonths(1).ToString("MMMM 'de' yyyy", PtBr);
-        // Dia 28; no fim de semana, passa para a segunda-feira.
-        var pagamento = new DateTime(ano, mes, 28).AddMonths(2);
-        if (pagamento.DayOfWeek == DayOfWeek.Saturday) pagamento = pagamento.AddDays(2);
-        else if (pagamento.DayOfWeek == DayOfWeek.Sunday) pagamento = pagamento.AddDays(1);
-        var diaPagamento = pagamento.ToString("d 'de' MMMM 'de' yyyy", PtBr);
+        var diaPagamento = CalculoPremiacao.DataPagamento(ano, mes).ToString("d 'de' MMMM 'de' yyyy", PtBr);
         var min = CalculoPremiacao.MinimoMeta.ToString("0.##", PtBr);
         var pres = minPresenca.ToString("0.##", PtBr);
 

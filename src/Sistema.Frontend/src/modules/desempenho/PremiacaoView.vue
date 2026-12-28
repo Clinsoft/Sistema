@@ -276,7 +276,7 @@
     <!-- ══ ARQUIVO ══ -->
     <div v-else-if="aba === 'arquivo'">
       <v-alert type="info" variant="tonal" density="comfortable" class="mb-3">
-        Os demonstrativos são <b>arquivados automaticamente todo dia 2</b> (referentes ao mês anterior), com os valores congelados daquele mês. Você também pode arquivar/reprocessar o mês selecionado manualmente.
+        Os demonstrativos são <b>arquivados automaticamente todo dia 2</b> (referentes ao mês anterior), com os valores congelados daquele mês. Você também pode arquivar/reprocessar o mês selecionado manualmente.<br>Com o mês encerrado e a <b>avaliação</b> e a <b>elegibilidade</b> salvas, o prêmio entra sozinho em <b>Contas a Pagar</b>, com vencimento no dia 28 do mês seguinte ao da apuração.
       </v-alert>
       <div class="d-flex ga-2 mb-3">
         <v-btn color="amber-darken-2" variant="tonal" prepend-icon="mdi-archive-arrow-down" :loading="arquivando" @click="arquivarMes">
@@ -480,16 +480,17 @@ async function carregarPenalidades() {
     penal.value = r.data
   } catch { penal.value = null }
 }
+const avisoConta = (n?: number) => n ? ` ${n === 1 ? 'Prêmio lançado' : n + ' prêmios lançados'} em Contas a Pagar.` : ''
 async function salvarAvaliacao() {
   const c = colaboradores.value.find(x => x.id === avColab.value)
   if (!c) return
   salvando.value = true
   try {
-    await api.post('/premiacao/avaliacoes', {
+    const r = await api.post('/premiacao/avaliacoes', {
       empresaId: auth.empresaId, localEstoqueId: c.localEstoqueId, colaboradorId: avColab.value,
       inicioSemana: avSemana.value, ...aval.value,
     })
-    notif.ok('Avaliação salva.')
+    notif.ok('Avaliação salva.' + avisoConta(r.data?.contas))
     await carregarResumoSemana()
   } catch { notif.erro('Erro ao salvar avaliação.') } finally { salvando.value = false }
 }
@@ -507,11 +508,11 @@ async function salvarElegibilidade() {
   if (!c) return
   salvando.value = true
   try {
-    await api.post('/premiacao/apuracao-mensal', {
+    const r = await api.post('/premiacao/apuracao-mensal', {
       empresaId: auth.empresaId, localEstoqueId: c.localEstoqueId, colaboradorId: elColab.value,
       ano: ano.value, mes: mes.value, ...eleg.value,
     })
-    notif.ok('Elegibilidade salva.'); await carregar()
+    notif.ok('Elegibilidade salva.' + avisoConta(r.data?.contas)); await carregar()
   } catch { notif.erro('Erro ao salvar.') } finally { salvando.value = false }
 }
 
@@ -570,7 +571,7 @@ async function arquivarMes() {
   arquivando.value = true
   try {
     const r = await api.post('/premiacao/arquivar', null, { params: { empresaId: auth.empresaId, ano: ano.value, mes: mes.value } })
-    notif.ok(`${r.data.arquivados} demonstrativo(s) arquivado(s).`); await carregarArquivo()
+    notif.ok(`${r.data.arquivados} demonstrativo(s) arquivado(s).` + avisoConta(r.data.contas)); await carregarArquivo()
   } catch { notif.erro('Erro ao arquivar.') } finally { arquivando.value = false }
 }
 async function baixarArquivo(x: any) {

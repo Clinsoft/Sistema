@@ -374,7 +374,7 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
 
         return Ok(new
         {
-            versao = RegulamentoPremiacao.Versao,
+            versao = RegulamentoPremiacao.VersaoDe(a, m),
             loja = lojaNome, ano = a, mes = m,
             metaLoja = mt.MetaLoja, metaIndividual = mt.MetaIndividual,
             valorBase, valorBaseReduzido,
@@ -389,8 +389,9 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
         var nome = User.FindFirst("nome")?.Value ?? "Colaborador";
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var ua = Request.Headers.UserAgent.ToString();
+        var hoje = ParaBrt(DateTime.UtcNow);
         var a = AceiteTermoPremiacao.Criar(req.EmpresaId, UsuarioId, nome,
-            string.IsNullOrWhiteSpace(req.TermoVersao) ? RegulamentoPremiacao.Versao : req.TermoVersao!, req.TermoHash ?? "",
+            string.IsNullOrWhiteSpace(req.TermoVersao) ? RegulamentoPremiacao.VersaoDe(hoje.Year, hoje.Month) : req.TermoVersao!, req.TermoHash ?? "",
             req.FotoBase64, req.AssinaturaBase64, req.Latitude, req.Longitude, req.PrecisaoMetros,
             ip, ua?.Length > 400 ? ua[..400] : ua, req.TextoRegulamento);
         db.AceitesTermoPremiacao.Add(a);

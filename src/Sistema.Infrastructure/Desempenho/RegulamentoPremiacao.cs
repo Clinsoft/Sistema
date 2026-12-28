@@ -44,9 +44,13 @@ public static class RegulamentoPremiacao
         P("1.2. O valor da premiação não integrará a remuneração do colaborador, não se incorporando ao contrato de trabalho e não constituindo base de incidência de qualquer encargo trabalhista ou previdenciário.");
         P("1.3. A premiação será paga, exclusivamente, mediante o cumprimento cumulativo dos critérios de elegibilidade, ativação coletiva (Loja) e ativação individual (Resultado de Venda), seguido da apuração da Performance Comercial, conforme detalhado nas cláusulas seguintes.");
         var mesApuracao = new DateTime(ano, mes, 1).AddMonths(1).ToString("MMMM 'de' yyyy", PtBr);
-        var mesPagamento = new DateTime(ano, mes, 1).AddMonths(2).ToString("MMMM 'de' yyyy", PtBr);
+        // Dia 28; no fim de semana, passa para a segunda-feira.
+        var pagamento = new DateTime(ano, mes, 28).AddMonths(2);
+        if (pagamento.DayOfWeek == DayOfWeek.Saturday) pagamento = pagamento.AddDays(2);
+        else if (pagamento.DayOfWeek == DayOfWeek.Sunday) pagamento = pagamento.AddDays(1);
+        var diaPagamento = pagamento.ToString("d 'de' MMMM 'de' yyyy", PtBr);
         if (PagamentoDia28(ano))
-            P($"1.4. Período de Vendas, Apuração e Pagamento: Serão consideradas as vendas e o desempenho do primeiro ao último dia de cada mês. A apuração do resultado será feita no mês seguinte ao das vendas. O pagamento do Prêmio, quando devido, será efetuado até o 28º (vigésimo oitavo) dia do mês subsequente à apuração, contado em dias do calendário, e não em dias úteis. Assim, para as vendas de {comp}, a apuração será feita em {mesApuracao} e o pagamento será efetuado até 28 de {mesPagamento}.");
+            P($"1.4. Período de Vendas, Apuração e Pagamento: Serão consideradas as vendas e o desempenho do primeiro ao último dia de cada mês. A apuração do resultado será feita no mês seguinte ao das vendas. O pagamento do Prêmio, quando devido, será efetuado no dia 28 do mês subsequente à apuração. Se o dia 28 cair em final de semana, o pagamento será efetuado no próximo dia útil. Assim, para as vendas de {comp}, a apuração será feita em {mesApuracao} e o pagamento será efetuado em {diaPagamento}.");
         else
             P("1.4. Período de Apuração e Pagamento: O desempenho será apurado mensalmente, do primeiro ao último dia do mês. O pagamento do Prêmio, quando devido, será efetuado até o 28º dia útil do mês subsequente ao da apuração.");
         P($"1.5. Desempenho Ordinariamente Esperado: Para fins deste Regulamento, considera-se desempenho ordinariamente esperado o cumprimento integral da jornada de trabalho e de todas as rotinas operacionais básicas, bem como o atingimento de metas de vendas inferiores a {tInd}% do estipulado na Cláusula Quarta. O Prêmio visa reconhecer apenas o desempenho superior, caracterizado pelo atingimento da ativação coletiva e individual de {tLoja}% ou mais, somado à Performance Comercial de alta qualidade.");
@@ -107,7 +111,7 @@ public static class RegulamentoPremiacao
         P("7.3. O recebimento da premiação em um período não gera direito adquirido para recebimentos futuros, caracterizando-se como pagamento por desempenho pontual e excepcional.");
         P("7.4. Termo de Ciência e Aceite: O colaborador declara, por meio de documento à parte com sua assinatura (Termo de Aceite), ter recebido uma cópia deste Regulamento, estando ciente de todos os critérios de elegibilidade, ativação e cálculo, e concordando que o pagamento de Prêmio não possui natureza salarial, não se incorpora ao seu contrato de trabalho e está condicionado ao desempenho superior ao ordinariamente esperado.");
         var dataPagamento = PagamentoDia28(ano)
-            ? $"28º dia do mês subsequente à apuração, conforme a Cláusula 1.4: 28 de {mesPagamento}"
+            ? $"dia 28 do mês subsequente à apuração ou, se cair em final de semana, o próximo dia útil, conforme a Cláusula 1.4: {diaPagamento}"
             : "28º dia útil do mês subsequente à apuração";
         P($"7.5. Condição de Recebimento: O pagamento do Prêmio está condicionado a que o colaborador esteja com seu contrato de trabalho ativo e se encontre efetivamente trabalhando na data do pagamento ({dataPagamento}), sendo vedado o pagamento a colaboradores que tenham seu contrato suspenso, rescindido ou estejam em aviso prévio (trabalhado ou indenizado) na data de efetivação do crédito.");
 

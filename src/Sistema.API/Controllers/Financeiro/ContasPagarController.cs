@@ -529,7 +529,7 @@ public class ContasPagarController(
     /// 2ª): junta as páginas de cada um. Nos demais layouts (Sicredi) = 1 página por comprovante.</summary>
     private static List<(string texto, int inicio, int qtd)> AgruparPaginas(List<string> paginas)
     {
-        const string rxHeader = @"comprovante de pagamento (de boleto|qr code)";
+        const string rxHeader = @"comprovante de (pagamento (de boleto|qr code)|transfer[eê]ncia)";
         var itauNovo = paginas.Any(p => Regex.IsMatch(p ?? "", rxHeader, RegexOptions.IgnoreCase));
         if (!itauNovo)
             return paginas.Select((p, i) => (p, i, 1)).ToList();

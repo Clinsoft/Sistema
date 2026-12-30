@@ -162,6 +162,12 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
             descontoValidade = r?.DescontoValidade ?? 0,
             descontoWhatsapp = r?.DescontoAtendimentoWhatsApp ?? 0,
             descontoValidadeLancamento = r?.DescontoValidadeLancamento ?? 0,
+            faltas = (r?.Faltas ?? []).Select(f => f.ToString("yyyy-MM-dd")),
+            apuracao = await db.ApuracoesPremiacao.AsNoTracking()
+                .Where(a => a.EmpresaId == empresaId && a.Ano == ano && a.Mes == mes && a.ColaboradorId == colaboradorId)
+                .Select(a => new { a.PresencaPercent, a.ExecucaoMinima, a.Advertencia, a.FaltaInjustificada, a.ProdutoVencidoExposto,
+                    a.HigieneGrave, a.RotinaNaoExecutada, a.ReclamacaoRelevante, a.DesligadoAntesPagamento })
+                .FirstOrDefaultAsync(ct),
             whatsapp = whats
         });
     }
@@ -660,6 +666,7 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
             descontoValidade = r.DescontoValidade,
             descontoAtendimentoWhatsapp = r.DescontoAtendimentoWhatsApp,
             descontoValidadeLancamento = r.DescontoValidadeLancamento,
+            faltas = (r.Faltas ?? []).Select(f => f.ToString("yyyy-MM-dd")),
             projecao,
             avaliacoes = incluirSemanas && avaliacoes != null
                 ? avaliacoes.OrderBy(a => a.InicioSemana).Select(AvaliacaoDetalhe).ToList<object>()

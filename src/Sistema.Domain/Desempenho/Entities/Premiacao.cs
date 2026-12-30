@@ -171,7 +171,7 @@ public record ResultadoPremio(
     decimal BaseLoja, decimal FatorIndividual,
     bool Elegivel, bool TemCorte, string? Motivo,
     decimal Premio, decimal DescontoValidade = 0, decimal DescontoAtendimentoWhatsApp = 0,
-    decimal DescontoValidadeLancamento = 0);
+    decimal DescontoValidadeLancamento = 0, IReadOnlyList<DateTime>? Faltas = null);
 
 /// <summary>Equipe que divide a meta individual do mês.</summary>
 public static class EquipeDoMes
@@ -218,7 +218,7 @@ public static class CalculoPremiacao
         ConfiguracaoPremiacao cfg, decimal valorBaseLoja,
         ApuracaoMensalPremiacao? apuracao, int ano,
         decimal descontoValidade = 0, decimal descontoAtendimentoWhatsApp = 0,
-        decimal descontoValidadeLancamento = 0)
+        decimal descontoValidadeLancamento = 0, IReadOnlyList<DateTime>? faltas = null)
     {
         var percLoja = metaLoja > 0 ? Math.Round(faturamentoLoja / metaLoja * 100, 1) : 0;
         var percInd = metaIndividual > 0 ? Math.Round(vendaIndividual / metaIndividual * 100, 1) : 0;
@@ -228,6 +228,9 @@ public static class CalculoPremiacao
             apuracao.PresencaPercent >= cfg.MinPresenca
             && !apuracao.FaltaInjustificada && !apuracao.Advertencia && apuracao.ExecucaoMinima);
         var temCorte = apuracao?.TemCorte ?? false;
+        // Falta lançada na escala (atestado não conta) zera o prêmio do mês, sem o gestor precisar marcar de novo.
+        var faltou = faltas is { Count: > 0 };
+        if (faltou) { elegivel = false; temCorte = true; }
 
         var regra103 = ExigeMinimoMeta(ano);
         var cheio = regra103 ? MinimoMeta : 100m;
@@ -247,6 +250,8 @@ public static class CalculoPremiacao
         string? motivo = null;
         decimal premio;
         if (apuracao?.DesligadoAntesPagamento == true) { premio = 0; motivo = $"Contrato encerrado antes do pagamento (Cláusula {(regra103 ? "7.3" : "7.5")})"; }
+        else if (faltou) { premio = 0; motivo = $"Falta em {string.Join(", ", faltas!.Select(f => f.ToString("dd/MM")))} (registrada na escala)"; }
+        else if (apuracao?.FaltaInjustificada == true) { premio = 0; motivo = "Falta injustificada no mês"; }
         else if (!elegivel) { premio = 0; motivo = "Não elegível (presença/falta/advertência/execução mínima)"; }
         else if (temCorte) { premio = 0; motivo = "Corte automático (Cláusula 6ª)"; }
         else if (baseLoja == 0) { premio = 0; motivo = $"Loja abaixo de {minLoja:0}% da meta"; }
@@ -259,6 +264,6 @@ public static class CalculoPremiacao
             vendaIndividual, metaIndividual, percInd,
             performancePercent, semanasAvaliadas,
             baseLoja, fatorInd, elegivel, temCorte, motivo, premio, descontoValidade, descontoAtendimentoWhatsApp,
-            descontoValidadeLancamento);
+            descontoValidadeLancamento, faltas ?? []);
     }
 }

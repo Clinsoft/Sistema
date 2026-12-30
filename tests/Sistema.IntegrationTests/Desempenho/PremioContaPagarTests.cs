@@ -85,17 +85,26 @@ public class PremioContaPagarTests
         Assert.Equal(1, (await job.ArquivarAsync(emp.Id, ano, mes)).Contas);
         var viva = (await Contas()).Single(l => l.Status == StatusLancamento.EmAberto);
 
+        // Falta na escala cancela a conta; virou atestado, volta
+        var dia = Sistema.Domain.Equipe.Entities.EscalaDia.Criar(emp.Id, loja.Id, u.Id, ini.AddDays(5), "Falta", null, null);
+        db.EscalasDia.Add(dia); await db.SaveChangesAsync();
+        await job.FaltaAlteradaAsync(emp.Id, [(u.Id, dia.Data)]);
+        Assert.DoesNotContain(await Contas(), l => l.Status == StatusLancamento.EmAberto);
+        dia.Atualizar(loja.Id, "Atestado", null, null); await db.SaveChangesAsync();
+        await job.FaltaAlteradaAsync(emp.Id, [(u.Id, dia.Data)]);
+        viva = (await Contas()).Single(l => l.Status == StatusLancamento.EmAberto);
+
         // Paga: não mexe mais
         viva.Baixar(viva.ValorOriginal, DateTime.Today);
         Nota(NivelItem.Consistente); await db.SaveChangesAsync();
         Assert.Equal(0, (await job.ArquivarAsync(emp.Id, ano, mes)).Contas);
-        Assert.Equal(2, (await Contas()).Count);
+        Assert.Equal(3, (await Contas()).Count);
         Assert.NotEqual(cheio, viva.ValorOriginal);
 
         // Cancelada pelo gestor: não recria
         viva.EstornarPagamento(); viva.Cancelar(); await db.SaveChangesAsync();
         Assert.Equal(0, (await job.ArquivarAsync(emp.Id, ano, mes)).Contas);
         Assert.Equal(0, (await job.ArquivarAsync(emp.Id, ano, mes, soSemConta: true)).Contas);
-        Assert.Equal(2, (await Contas()).Count);
+        Assert.Equal(3, (await Contas()).Count);
     }
 }

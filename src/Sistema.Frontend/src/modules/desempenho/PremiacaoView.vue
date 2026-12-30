@@ -258,7 +258,9 @@
         <v-card rounded="lg" class="pa-4 mb-3">
           <div class="text-subtitle-2 font-weight-bold mb-1">Cortes (zeram o prêmio — Cláusula 6ª)</div>
           <div class="d-flex flex-wrap ga-x-6 ga-y-1">
-            <v-switch v-model="eleg.faltaInjustificada" color="error" label="Falta injustificada" hide-details inset />
+            <v-switch v-if="faltasEscala.length" :model-value="true" color="error" disabled hide-details inset
+              :label="`Falta em ${faltasEscala.map(fmtDia).join(', ')} (veio da escala)`" />
+            <v-switch v-else v-model="eleg.faltaInjustificada" color="error" label="Falta injustificada" hide-details inset />
             <v-switch v-model="eleg.produtoVencidoExposto" color="error" label="Produto vencido exposto" hide-details inset />
             <v-switch v-model="eleg.higieneGrave" color="error" label="Falha grave de higiene" hide-details inset />
             <v-switch v-model="eleg.rotinaNaoExecutada" color="error" label="Rotina mínima não executada" hide-details inset />
@@ -499,10 +501,21 @@ async function salvarAvaliacao() {
 const elColab = ref<string | null>(null)
 const eleg = ref<any>(elegPadrao())
 function elegPadrao() { return { presencaPercent: 100, execucaoMinima: true, advertencia: false, faltaInjustificada: false, produtoVencidoExposto: false, higieneGrave: false, rotinaNaoExecutada: false, reclamacaoRelevante: false } }
+// Faltas lançadas na escala entram sozinhas na apuração; aqui só aparecem.
+const faltasEscala = ref<string[]>([])
+const fmtDia = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`
 async function carregarElegibilidade() {
-  eleg.value = elegPadrao()
-  // a apuração é lida junto da apuração geral; aqui só reseta e o gestor preenche/salva
+  eleg.value = elegPadrao(); faltasEscala.value = []
+  const id = elColab.value
+  if (!id) return
+  try {
+    const r = await api.get('/premiacao/penalidades', { params: { empresaId: auth.empresaId, ano: ano.value, mes: mes.value, colaboradorId: id } })
+    if (elColab.value !== id) return
+    faltasEscala.value = r.data?.faltas ?? []
+    if (r.data?.apuracao) eleg.value = r.data.apuracao
+  } catch { notif.erro('Não foi possível carregar a elegibilidade salva.') }
 }
+watch([ano, mes], () => { if (elColab.value) carregarElegibilidade() })
 async function salvarElegibilidade() {
   const c = colaboradores.value.find(x => x.id === elColab.value)
   if (!c) return

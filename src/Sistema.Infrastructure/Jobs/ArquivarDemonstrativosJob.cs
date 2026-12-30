@@ -72,6 +72,17 @@ public class ArquivarDemonstrativosJob(SistemaDbContext db, PremiacaoCalculoServ
         return (linhas.Count, lancadas);
     }
 
+    /// <summary>Falta lançada (ou retirada) na escala de um mês já encerrado e ainda não pago: refaz o demonstrativo
+    /// e acerta a conta do prêmio. No mês corrente não há o que refazer — o cálculo lê a escala na hora.</summary>
+    public async Task FaltaAlteradaAsync(Guid empresaId, IEnumerable<(Guid ColaboradorId, DateTime Data)> dias)
+    {
+        var mesAtual = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        foreach (var (colab, ano, mes) in dias.Where(d => d.Data < mesAtual)
+            .Select(d => (d.ColaboradorId, d.Data.Year, d.Data.Month)).Distinct().ToList())
+            if (CalculoPremiacao.DataPagamento(ano, mes) >= DateTime.Today)
+                await ArquivarAsync(empresaId, ano, mes, colab);
+    }
+
     public static string DocumentoPremio(int ano, int mes) => $"PREMIO {ano}-{mes:00}";
     private const string ObsCancelada = "Cancelada pelo sistema: prêmio zerado na apuração.";
 

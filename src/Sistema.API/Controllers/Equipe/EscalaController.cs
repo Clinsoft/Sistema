@@ -11,7 +11,8 @@ namespace Sistema.API.Controllers.Equipe;
 [ApiController]
 [Route("api/escala")]
 [Authorize]
-public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : ControllerBase
+public class EscalaController(SistemaDbContext db, IWebHostEnvironment env,
+    Sistema.Infrastructure.Jobs.ArquivarDemonstrativosJob premiacao) : ControllerBase
 {
     private static readonly HashSet<string> Tipos = ["Trabalho", "Folga", "Feriado", "Falta", "Atestado", "Ferias"];
 
@@ -290,10 +291,12 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
             .ToListAsync(ct);
 
         var salvos = 0;
+        var faltasAlteradas = new List<(Guid, DateTime)>();
         foreach (var d in req.Dias)
         {
             var data = d.Data.Date;
             var e = existentes.FirstOrDefault(x => x.UsuarioId == d.UsuarioId && x.Data == data);
+            if ((e?.Tipo == "Falta") != (d.Tipo == "Falta")) faltasAlteradas.Add((d.UsuarioId, data));
             var horario = string.IsNullOrWhiteSpace(d.Horario) ? null : d.Horario.Trim();
             var obs = string.IsNullOrWhiteSpace(d.Observacao) ? null : d.Observacao.Trim();
             if (string.IsNullOrWhiteSpace(d.Tipo))
@@ -311,6 +314,7 @@ public class EscalaController(SistemaDbContext db, IWebHostEnvironment env) : Co
             salvos++;
         }
         await db.SaveChangesAsync(ct);
+        await premiacao.FaltaAlteradaAsync(req.EmpresaId, faltasAlteradas);
         // só confere quando algum domingo mudou para trabalho
         var domingos = req.Dias.Where(d => d.Tipo == "Trabalho" && d.Data.DayOfWeek == DayOfWeek.Sunday).ToList();
         List<string> avisos = domingos.Count == 0 ? []

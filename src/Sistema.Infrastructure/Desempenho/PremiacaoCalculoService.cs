@@ -135,6 +135,15 @@ public class PremiacaoCalculoService(SistemaDbContext db, MetaEfetivaService met
             .Where(a => a.EmpresaId == empresaId && a.Ano == ano && a.Mes == mes)
             .ToDictionaryAsync(a => a.ColaboradorId, a => a, ct);
 
+        // Faltas da escala (RH → Escala de Trabalho). Dia futuro ainda não conta; atestado não é falta.
+        var hojeFalta = DateTime.Today;
+        var faltas = (await db.EscalasDia.AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId && e.Tipo == "Falta"
+                && e.Data >= inicio && e.Data < fimExcl && e.Data <= hojeFalta)
+            .Select(e => new { e.UsuarioId, e.Data }).ToListAsync(ct))
+            .GroupBy(e => e.UsuarioId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<DateTime>)g.Select(x => x.Data).Distinct().Order().ToList());
+
         // Penalidades por conversa do WhatsApp não respondida em 6h úteis (descontam performance).
         var penalidadesWhats = (await db.PenalidadesAtendimentoWhatsApp.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.Ano == ano && p.Mes == mes)
@@ -215,7 +224,8 @@ public class PremiacaoCalculoService(SistemaDbContext db, MetaEfetivaService met
             }
 
             var res = CalculoPremiacao.Calcular(u.Id, u.Nome, loja, fat, metaLoja, vendaInd, metaInd,
-                perf, avalsU.Count, cfg, valorBaseLoja, apu, ano, descValidade, descWhats, descValidadeLanc);
+                perf, avalsU.Count, cfg, valorBaseLoja, apu, ano, descValidade, descWhats, descValidadeLanc,
+                faltas.GetValueOrDefault(u.Id));
             var pctLoja = metaLoja > 0 ? Math.Round(fat / metaLoja * 100, 1) : 0;
             lista.Add(new PremiacaoLinha(res, lojas.TryGetValue(loja, out var ln) ? ln : "—", loja, fat, metaLoja, pctLoja, avalsU));
         }

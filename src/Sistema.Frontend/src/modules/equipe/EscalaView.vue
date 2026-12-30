@@ -229,6 +229,9 @@
             </div>
             <v-text-field v-model="edit.horario" label="Horário" placeholder="8h–12h / 14h–18h" density="compact" />
           </template>
+          <v-alert v-if="edit.tipo === 'Falta'" type="warning" variant="tonal" density="compact" class="mb-3">
+            A falta zera o prêmio por desempenho deste mês e aparece no Meu Desempenho da pessoa. Se for justificada por médico, use Atestado.
+          </v-alert>
           <v-text-field v-model="edit.observacao" :label="edit.tipo === 'Falta' || edit.tipo === 'Atestado' ? 'Observação (motivo, CID, dias de afastamento…)' : 'Observação (pausa, almoço…)'" density="compact" />
         </v-card-text>
         <v-card-actions>

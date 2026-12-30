@@ -42,6 +42,12 @@
         </template>
       </v-card>
 
+      <!-- Falta lançada na escala: zera o prêmio do mês -->
+      <v-alert v-if="d.faltas?.length" type="error" variant="tonal" class="mb-4" icon="mdi-calendar-remove">
+        <div class="font-weight-bold">Falta registrada na escala: {{ d.faltas.map(fmtData).join(', ') }}</div>
+        <div class="text-body-2">Pela regra da premiação, falta sem justificativa zera o prêmio do mês. Se você tem atestado, fale com a gestão.</div>
+      </v-alert>
+
       <!-- Portões -->
       <v-row dense class="mb-2">
         <v-col cols="12" sm="4">

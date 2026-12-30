@@ -18,6 +18,17 @@ public class PremioDesligadoTests
         Assert.Equal(desligado, r.Motivo?.Contains("7.5") ?? false);
     }
 
+    [Fact]
+    public void Falta_na_escala_zera_mesmo_sem_apuracao_salva()
+    {
+        ResultadoPremio Calc(params DateTime[] faltas) => CalculoPremiacao.Calcular(Guid.NewGuid(), "Ana", Guid.NewGuid(), 110, 100, 110, 100, 100, 4,
+            ConfiguracaoPremiacao.Padrao(Guid.NewGuid()), 400, null, 2027, faltas: faltas);
+        Assert.Equal(400, Calc().Premio);
+        var r = Calc(new DateTime(2027, 1, 15));
+        Assert.Equal(0, r.Premio);
+        Assert.Contains("15/01", r.Motivo);
+    }
+
     [Theory]
     [InlineData(2026, 90, 100, 320)]   // regra antiga: loja 90% paga 80%
     [InlineData(2026, 100, 90, 360)]   // regra antiga: individual proporcional

@@ -15,24 +15,31 @@
     </div>
 
     <div v-if="d && !d.semDados">
-      <!-- Prêmio projetado -->
-      <v-card rounded="xl" elevation="2" class="pa-5 mb-4"
-        :color="d.premio > 0 ? 'amber-lighten-4' : undefined">
-        <div class="d-flex align-center justify-space-between flex-wrap ga-2">
-          <div>
-            <div class="text-caption font-weight-bold text-uppercase" style="letter-spacing:.08em">Prêmio projetado do mês</div>
-            <div class="text-h3 font-weight-bold" :class="d.premio > 0 ? 'text-amber-darken-4' : 'text-medium-emphasis'">R$ {{ fmt(d.premio) }}</div>
-          </div>
-          <div class="text-right">
-            <v-chip v-if="d.premio > 0" color="success" variant="flat">No caminho do prêmio 🎉</v-chip>
-            <div v-else>
-              <v-chip color="grey" variant="tonal">Ainda sem prêmio</v-chip>
-              <div class="text-caption text-medium-emphasis mt-1" style="max-width:260px">{{ d.motivo }}</div>
+      <!-- Valor do prêmio pela regra x quanto está valendo agora -->
+      <v-card rounded="xl" elevation="2" class="pa-5 mb-4">
+        <v-row>
+          <v-col v-if="regra" cols="12" sm="6">
+            <div class="text-caption font-weight-bold text-uppercase" style="letter-spacing:.08em">Valor do prêmio pela regra</div>
+            <div class="text-h3 font-weight-bold text-amber-darken-4">R$ {{ fmt(regra.valorBase) }}</div>
+            <div class="text-body-2 text-medium-emphasis mt-1">
+              É o valor cheio: loja e meta individual em {{ metaCheia }}% ou mais e 100 pontos de performance.
             </div>
+          </v-col>
+          <v-col cols="12" :sm="regra ? 6 : 12">
+            <div class="text-caption font-weight-bold text-uppercase" style="letter-spacing:.08em">{{ mesAtual ? 'Com o resultado de hoje' : 'Resultado do mês' }}</div>
+            <div class="text-h3 font-weight-bold" :class="d.premio > 0 ? 'text-success' : 'text-medium-emphasis'">R$ {{ fmt(d.premio) }}</div>
+            <div v-if="motivoSemPremio" class="text-body-2 text-error mt-1">{{ motivoSemPremio }}</div>
             <v-btn class="mt-2" size="small" variant="tonal" color="red-darken-1" prepend-icon="mdi-file-pdf-box"
               :loading="baixando" @click="baixarDemonstrativo">Baixar demonstrativo</v-btn>
+          </v-col>
+        </v-row>
+        <template v-if="regra">
+          <v-divider class="my-3" />
+          <div v-for="f in faixas" :key="f.t" class="d-flex justify-space-between text-body-2 py-1 ga-4">
+            <span>{{ f.t }}</span><b class="text-no-wrap">{{ f.v }}</b>
           </div>
-        </div>
+          <div class="text-caption text-medium-emphasis mt-1">Esses valores são multiplicados pela sua performance. Exemplo: com 80 pontos, você recebe 80%.</div>
+        </template>
       </v-card>
 
       <!-- Portões -->
@@ -216,7 +223,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
@@ -278,7 +285,31 @@ async function abrirConversasWhats() {
   finally { carregandoWhats.value = false }
 }
 
+// Valor da regra (metas e valor base da loja no mês), o mesmo que aparece no regulamento.
+const regra = ref<any>(null)
+const mesAtual = computed(() => ano.value === new Date().getFullYear() && mes.value === new Date().getMonth() + 1)
+const motivoSemPremio = computed(() => {
+  if (!d.value || d.value.premio > 0) return ''
+  if (d.value.motivo) return d.value.motivo
+  return d.value.semanasAvaliadas ? 'Performance zerada pelos descontos' : 'Avaliação do mês ainda não lançada'
+})
+const faixas = computed(() => {
+  const cheio = `R$ ${fmt(regra.value?.valorBase)}`
+  if (ano.value >= 2027) return [
+    { t: 'Loja e meta individual em 103% ou mais', v: cheio },
+    { t: 'Loja ou meta individual abaixo de 103%', v: 'sem prêmio' },
+  ]
+  return [
+    { t: 'Loja em 100% ou mais da meta', v: cheio },
+    { t: 'Loja entre 90% e 99% da meta', v: `R$ ${fmt(regra.value?.valorBaseReduzido)}` },
+    { t: 'Meta individual entre 90% e 99%', v: 'proporcional' },
+    { t: 'Loja ou meta individual abaixo de 90%', v: 'sem prêmio' },
+  ]
+})
+
 async function carregar() {
+  const rg = await api.get('/premiacao/regulamento', { params: { empresaId: auth.empresaId, ano: ano.value, mes: mes.value } }).catch(() => null)
+  regra.value = rg?.data?.valorBase > 0 ? rg!.data : null
   const r = await api.get('/premiacao/meu-desempenho', { params: { empresaId: auth.empresaId, ano: ano.value, mes: mes.value } }).catch(() => ({ data: { semDados: true } }))
   d.value = r.data
 }

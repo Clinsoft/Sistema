@@ -226,19 +226,26 @@ public class RhFormulariosController(SistemaDbContext db, IWebHostEnvironment en
         {
             var rs = resp.Where(r => r.PesquisaId == p.Id).ToList();
             // média por pergunta
-            var porPergunta = rs.SelectMany(r => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(r.RespostasJson)!)
+            static Dictionary<string, decimal> Medias(IEnumerable<string> jsons) => jsons
+                .SelectMany(j => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(j)!)
                 .Where(kv => kv.Value.ValueKind == JsonValueKind.Number)
                 .GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => Math.Round(g.Average(kv => kv.Value.GetDecimal()), 2));
+            var porPergunta = Medias(rs.Select(r => r.RespostasJson));
+            // Pergunta por loja só quando TODAS as lojas que responderam têm 3+: senão a nota geral menos a da loja
+            // visível revelaria as poucas respostas da outra.
+            var grupos = rs.GroupBy(r => r.LocalEstoqueId).ToList();
+            var abrePorLoja = grupos.Count > 1 && grupos.All(g => g.Count() >= 3);
             // recorte por loja só com 3+ respostas (protege o anonimato)
-            var porLoja = rs.GroupBy(r => r.LocalEstoqueId).Where(g => g.Count() >= 3)
+            var porLoja = grupos.Where(g => g.Count() >= 3)
                 .Select(g => new { loja = g.Key is Guid l && lojas.TryGetValue(l, out var n) ? n : "sem loja", respostas = g.Count(),
-                    media = Math.Round(g.Where(x => x.Media != null).Select(x => x.Media!.Value).DefaultIfEmpty(0).Average(), 2) });
+                    media = Math.Round(g.Where(x => x.Media != null).Select(x => x.Media!.Value).DefaultIfEmpty(0).Average(), 2),
+                    porPergunta = abrePorLoja ? Medias(g.Select(x => x.RespostasJson)) : null }).OrderBy(x => x.loja).ToList();
             return new
             {
                 p.Id, p.Titulo, inicio = p.Inicio.ToString("yyyy-MM-dd"), fim = p.Fim.ToString("yyyy-MM-dd"),
                 aberta = p.Inicio <= hoje && p.Fim >= hoje, respostas = rs.Count, convidadas = total,
                 media = rs.Count == 0 ? (decimal?)null : Math.Round(rs.Where(x => x.Media != null).Select(x => x.Media!.Value).DefaultIfEmpty(0).Average(), 2),
-                porPergunta, porLoja,
+                porPergunta, porLoja, perguntaPorLoja = abrePorLoja,
                 comentarios = rs.Count >= 3 ? rs.Where(r => !string.IsNullOrWhiteSpace(r.Comentario)).Select(r => r.Comentario).OrderBy(_ => Guid.NewGuid()).ToList() : [],
             };
         }));

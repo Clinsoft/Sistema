@@ -22,7 +22,7 @@
             <div class="text-caption font-weight-bold text-uppercase" style="letter-spacing:.08em">Valor do prêmio pela regra</div>
             <div class="text-h3 font-weight-bold text-amber-darken-4">R$ {{ fmt(regra.valorBase) }}</div>
             <div class="text-body-2 text-medium-emphasis mt-1">
-              É o valor cheio: loja e meta individual em {{ metaCheia }}% ou mais e 100 pontos de performance.
+              É o valor cheio: sua meta e a da loja atingidas e 100 pontos de performance.
             </div>
           </v-col>
           <v-col cols="12" :sm="regra ? 6 : 12">
@@ -52,22 +52,24 @@
       <v-row dense class="mb-2">
         <v-col cols="12" sm="4">
           <v-card rounded="lg" class="pa-4 h-100">
-            <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-1">Minha meta de venda</div>
-            <div class="text-h6">R$ {{ fmt(d.vendaIndividual) }}</div>
-            <div class="text-caption text-medium-emphasis">de R$ {{ fmt(d.metaIndividual) }}</div>
-            <v-progress-linear :model-value="Math.min(100, d.percentIndividual)" height="8" rounded class="mt-2"
-              :color="d.percentIndividual >= metaCheia ? 'success' : d.percentIndividual >= metaMinima ? 'amber-darken-2' : 'error'" />
-            <div class="text-caption mt-1" :class="corPct(d.percentIndividual)">{{ pct(d.percentIndividual) }}% da meta (mínimo para o prêmio: {{ metaMinima }}%)</div>
+            <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-1">Minha meta</div>
+            <div class="text-h6">R$ {{ fmt(d.metaIndividual) }}</div>
+            <div class="text-caption text-medium-emphasis">Já vendi R$ {{ fmt(d.vendaIndividual) }}</div>
+            <v-progress-linear :model-value="d.metaIndividual > 0 ? Math.min(100, d.vendaIndividual / d.metaIndividual * 100) : 0" height="8" rounded class="mt-2"
+              :color="atingiuInd ? 'success' : 'amber-darken-2'" />
+            <div class="text-caption mt-1" :class="atingiuInd ? 'text-success' : 'text-medium-emphasis'">
+              {{ atingiuInd ? 'Meta atingida' : `${mesAtual ? 'Faltam' : 'Faltaram'} R$ ${fmt(d.metaIndividual - d.vendaIndividual)}` }}
+            </div>
           </v-card>
         </v-col>
         <v-col cols="12" sm="4">
           <v-card rounded="lg" class="pa-4 h-100">
-            <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-1">Minha loja</div>
-            <div class="text-h6">R$ {{ fmt(d.faturamentoLoja) }}</div>
-            <div class="text-caption text-medium-emphasis">de R$ {{ fmt(d.metaLoja) }}</div>
-            <v-progress-linear :model-value="Math.min(100, d.percentLoja)" height="8" rounded class="mt-2"
-              :color="d.percentLoja >= metaCheia ? 'success' : d.percentLoja >= metaMinima ? 'amber-darken-2' : 'error'" />
-            <div class="text-caption mt-1" :class="corPct(d.percentLoja)">{{ pct(d.percentLoja) }}% da meta (mínimo para o prêmio: {{ metaMinima }}%)</div>
+            <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-1">Meta da loja</div>
+            <div class="text-h6">R$ {{ fmt(d.metaLoja) }}</div>
+            <div class="text-caption text-medium-emphasis">Quanto a loja precisa vender no mês</div>
+            <v-chip size="small" variant="tonal" class="mt-2" :color="d.lojaAtingiu ? 'success' : 'grey-darken-1'">
+              {{ d.lojaAtingiu ? 'Meta atingida' : mesAtual ? 'Ainda não atingida' : 'Não atingida' }}
+            </v-chip>
           </v-card>
         </v-col>
         <v-col cols="12" sm="4">
@@ -88,64 +90,24 @@
         </v-col>
       </v-row>
 
-      <!-- Projeção pelo ritmo: no ritmo atual, vai bater a meta? -->
+      <!-- Projeção pelo ritmo: no ritmo atual, vai bater a própria meta? -->
       <v-card v-if="d.projecao" rounded="lg" class="pa-4 mb-3">
-        <div class="d-flex align-center mb-2">
-          <v-icon icon="mdi-speedometer" color="deep-purple" class="mr-2" />
-          <span class="text-subtitle-1 font-weight-bold">No ritmo de hoje, você bate a meta?</span>
+        <div class="d-flex align-center flex-wrap ga-2 mb-2">
+          <v-icon icon="mdi-speedometer" color="deep-purple" />
+          <span class="text-subtitle-1 font-weight-bold">No ritmo de hoje, você bate a sua meta?</span>
           <v-spacer />
-          <span class="text-caption text-medium-emphasis">faltam {{ d.projecao.diasRestantes }} dia(s) no mês</span>
+          <v-chip size="small" :color="d.projecao.vaiBater ? 'success' : 'error'" variant="flat">
+            {{ d.projecao.vaiBater ? 'No ritmo, bate' : 'No ritmo, não bate' }}
+          </v-chip>
         </div>
-        <v-row dense>
-          <v-col v-for="p in [
-              { t: 'Minha meta', x: d.projecao.individual },
-              { t: 'Meta da loja', x: d.projecao.loja }
-            ]" :key="p.t" cols="12" md="6">
-            <v-card variant="tonal" :color="p.x.vaiBater ? 'success' : 'error'" rounded="lg" class="pa-3 h-100">
-              <div class="d-flex align-center mb-1">
-                <span class="text-caption font-weight-bold text-uppercase">{{ p.t }}</span>
-                <v-spacer />
-                <v-chip size="small" :color="p.x.vaiBater ? 'success' : 'error'" variant="flat">
-                  <v-icon start size="14">{{ p.x.vaiBater ? 'mdi-check-bold' : 'mdi-alert' }}</v-icon>
-                  {{ p.x.vaiBater ? 'No ritmo, bate!' : 'No ritmo, NÃO bate' }}
-                </v-chip>
-              </div>
-              <div class="text-body-2">
-                Projeção do mês: <b>R$ {{ fmt(p.x.projecao) }}</b>
-                <span class="text-medium-emphasis"> ({{ p.x.percentProjecao ?? '—' }}% da meta de R$ {{ fmt(p.x.meta) }})</span>
-              </div>
-              <div class="text-caption text-medium-emphasis">
-                Já feito: R$ {{ fmt(p.x.realizado) }} ({{ p.x.percentAtual ?? '—' }}%)
-              </div>
-              <v-divider class="my-2" />
-              <div v-if="p.x.falta > 0" class="text-body-2">
-                Falta <b>R$ {{ fmt(p.x.falta) }}</b> —
-                venda <b>R$ {{ fmt(p.x.porDia) }}/dia</b> nos dias que restam.
-              </div>
-              <div v-else class="text-body-2 font-weight-bold" :class="p.x.vaiBater ? 'text-success' : ''">
-                Meta já atingida! 🎉
-              </div>
-            </v-card>
-          </v-col>
-        </v-row>
+        <div v-if="d.projecao.falta > 0" class="text-body-2">
+          Faltam <b>R$ {{ fmt(d.projecao.falta) }}</b><template v-if="d.projecao.diasRestantes > 0">:
+          venda <b>R$ {{ fmt(d.projecao.porDia) }} por dia</b> nos {{ d.projecao.diasRestantes }} dia(s) que restam.</template><template v-else>. Hoje é o último dia do mês.</template>
+        </div>
+        <div v-else class="text-body-2 font-weight-bold text-success">Meta já atingida.</div>
       </v-card>
 
-      <!-- Como o prêmio é formado -->
-      <v-card rounded="lg" class="pa-4 mb-3">
-        <div class="text-subtitle-2 font-weight-bold mb-2">Como seu prêmio é calculado</div>
-        <div class="d-flex align-center flex-wrap ga-2 text-body-2">
-          <v-chip variant="tonal" :color="d.baseLoja > 0 ? 'success' : 'grey'">Base loja: R$ {{ fmt(d.baseLoja) }}</v-chip>
-          <span>×</span>
-          <v-chip variant="tonal" :color="d.fatorIndividual > 0 ? 'success' : 'grey'">Fator individual: {{ (d.fatorIndividual * 100).toFixed(0) }}%</v-chip>
-          <span>×</span>
-          <v-chip variant="tonal" color="amber-darken-2">Performance: {{ pct(d.performancePercent) }}%</v-chip>
-          <span>=</span>
-          <v-chip variant="flat" :color="d.premio > 0 ? 'success' : 'grey'"><b>R$ {{ fmt(d.premio) }}</b></v-chip>
-        </div>
-        <div v-if="!d.elegivel || d.temCorte" class="mt-2">
-          <v-alert type="warning" variant="tonal" density="compact">{{ d.motivo }}</v-alert>
-        </div>
-      </v-card>
+      <v-alert v-if="(!d.elegivel || d.temCorte) && !d.faltas?.length" type="warning" variant="tonal" density="compact" class="mb-3">{{ d.motivo }}</v-alert>
 
       <!-- Semanas -->
       <v-card v-if="d.avaliacoes && d.avaliacoes.length" rounded="lg" class="pa-4">
@@ -252,10 +214,7 @@ const meses = [
 ]
 const fmt = (v: number) => (v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
 const pct = (v: number) => (v ?? 0).toFixed(1)
-// De janeiro/2027 em diante o prêmio exige 103% (sem faixa reduzida); antes, 90% com proporcional até 100%.
-const metaMinima = computed(() => ano.value >= 2027 ? 103 : 90)
-const metaCheia = computed(() => ano.value >= 2027 ? 103 : 100)
-const corPct = (v: number) => v >= metaCheia.value ? 'text-success' : v >= metaMinima.value ? 'text-amber-darken-2' : 'text-error'
+const atingiuInd = computed(() => d.value?.metaIndividual > 0 && d.value.vendaIndividual >= d.value.metaIndividual)
 const fmtData = (s: string) => new Date(s + 'T12:00:00').toLocaleDateString('pt-BR')
 const corNivel = (n: string) => n === 'Consistente' ? 'success' : n === 'Parcial' ? 'amber-darken-2' : 'grey'
 function grupos(a: any) {
@@ -296,20 +255,21 @@ const regra = ref<any>(null)
 const mesAtual = computed(() => ano.value === new Date().getFullYear() && mes.value === new Date().getMonth() + 1)
 const motivoSemPremio = computed(() => {
   if (!d.value || d.value.premio > 0) return ''
-  if (d.value.motivo) return d.value.motivo
+  if (d.value.motivo) return mesAtual.value ? d.value.motivo.replace('A loja não', 'A loja ainda não').replace('individual não', 'individual ainda não') : d.value.motivo
   return d.value.semanasAvaliadas ? 'Performance zerada pelos descontos' : 'Avaliação do mês ainda não lançada'
 })
 const faixas = computed(() => {
   const cheio = `R$ ${fmt(regra.value?.valorBase)}`
+  const x = d.value
   if (ano.value >= 2027) return [
-    { t: 'Loja e meta individual em 103% ou mais', v: cheio },
-    { t: 'Loja ou meta individual abaixo de 103%', v: 'sem prêmio' },
+    { t: `Você vende R$ ${fmt(x?.metaIndividual)} e a loja vende R$ ${fmt(x?.metaLoja)}`, v: cheio },
+    { t: 'Se a sua meta ou a da loja não for atingida', v: 'sem prêmio' },
   ]
   return [
-    { t: 'Loja em 100% ou mais da meta', v: cheio },
-    { t: 'Loja entre 90% e 99% da meta', v: `R$ ${fmt(regra.value?.valorBaseReduzido)}` },
-    { t: 'Meta individual entre 90% e 99%', v: 'proporcional' },
-    { t: 'Loja ou meta individual abaixo de 90%', v: 'sem prêmio' },
+    { t: `Loja vende R$ ${fmt(x?.metaLoja)} ou mais`, v: cheio },
+    { t: `Loja vende de R$ ${fmt(x?.minimoLoja)} até a meta`, v: `R$ ${fmt(regra.value?.valorBaseReduzido)}` },
+    { t: `Você vende de R$ ${fmt(x?.minimoIndividual)} até a sua meta`, v: 'proporcional' },
+    { t: 'Você ou a loja abaixo desses valores', v: 'sem prêmio' },
   ]
 })
 

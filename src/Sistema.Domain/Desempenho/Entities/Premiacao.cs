@@ -202,6 +202,11 @@ public static class CalculoPremiacao
     public const decimal MinimoMeta = 103m;
     public static bool ExigeMinimoMeta(int ano) => ano >= 2027;
 
+    /// <summary>Quanto é preciso vender para o prêmio cheio. É o único valor de meta mostrado à equipe
+    /// (sem o percentual e sem o faturamento da loja).</summary>
+    public static decimal MetaParaPremio(decimal meta, int ano)
+        => ExigeMinimoMeta(ano) ? Math.Round(meta * MinimoMeta / 100m, 2) : meta;
+
     /// <summary>Pagamento das vendas do mês: dia 28 do mês seguinte ao da apuração (vendas de outubro → 28/12);
     /// no fim de semana, passa para a segunda-feira.</summary>
     public static DateTime DataPagamento(int ano, int mes)
@@ -254,8 +259,8 @@ public static class CalculoPremiacao
         else if (apuracao?.FaltaInjustificada == true) { premio = 0; motivo = "Falta injustificada no mês"; }
         else if (!elegivel) { premio = 0; motivo = "Não elegível (presença/falta/advertência/execução mínima)"; }
         else if (temCorte) { premio = 0; motivo = "Corte automático (Cláusula 6ª)"; }
-        else if (baseLoja == 0) { premio = 0; motivo = $"Loja abaixo de {minLoja:0}% da meta"; }
-        else if (fatorInd == 0) { premio = 0; motivo = $"Venda individual abaixo de {minInd:0}% da meta"; }
+        else if (baseLoja == 0) { premio = 0; motivo = "A loja não atingiu a meta do mês"; }
+        else if (fatorInd == 0) { premio = 0; motivo = "Meta individual não atingida"; }
         else { premio = Math.Round(baseLoja * fatorInd * (performancePercent / 100m), 2); }
 
         return new ResultadoPremio(

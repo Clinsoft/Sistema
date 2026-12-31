@@ -273,38 +273,32 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
         if (resultados.Count == 0) return Ok(new { semDados = true });
         var meu = resultados[0];
 
-        // Projeção pelo ritmo (só no mês corrente): no ritmo atual, vai/não vai bater a meta
-        object? projecao = null;
-        var hoje = DateTime.Today;
-        if (ano == hoje.Year && mes == hoje.Month)
-        {
-            var r = meu.Res;
-            var diasNoMes = DateTime.DaysInMonth(ano, mes);
-            var diasDec = hoje.Day;
-            var diasRest = Math.Max(0, diasNoMes - diasDec);
-            decimal Proj(decimal feito) => diasDec > 0 ? Math.Round(feito / diasDec * diasNoMes, 2) : 0m;
-            object Linha(decimal feito, decimal meta)
-            {
-                var proj = Proj(feito);
-                var falta = Math.Max(0m, meta - feito);
-                return new
-                {
-                    realizado = Math.Round(feito, 2), meta = Math.Round(meta, 2), projecao = proj,
-                    vaiBater = meta > 0 && proj >= meta,
-                    falta, porDia = diasRest > 0 ? Math.Round(falta / diasRest, 2) : falta,
-                    percentProjecao = meta > 0 ? Math.Round(proj / meta * 100, 0) : (decimal?)null,
-                    percentAtual = meta > 0 ? Math.Round(feito / meta * 100, 0) : (decimal?)null,
-                };
-            }
-            projecao = new
-            {
-                diasNoMes, diasDecorridos = diasDec, diasRestantes = diasRest,
-                individual = Linha(r.VendaIndividual, r.MetaIndividual),
-                loja = Linha(r.FaturamentoLoja, r.MetaLoja),
-            };
-        }
+        // A equipe vê só quanto precisa vender. Faturamento e percentual da loja NÃO saem daqui (nem ocultos na
+        // resposta): da loja vai apenas a meta e se já foi atingida.
+        var r = meu.Res;
+        var cfg = await db.ConfiguracoesPremiacao.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.EmpresaId == empresaId, ct) ?? ConfiguracaoPremiacao.Padrao(empresaId);
+        var regraNova = CalculoPremiacao.ExigeMinimoMeta(ano);
+        var metaInd = CalculoPremiacao.MetaParaPremio(r.MetaIndividual, ano);
+        var metaLoja = CalculoPremiacao.MetaParaPremio(r.MetaLoja, ano);
 
-        return Ok(Dto(meu.Res, incluirSemanas: true, avaliacoes: meu.Avaliacoes, projecao: projecao));
+        return Ok(new
+        {
+            r.ColaboradorId, colaborador = r.Colaborador,
+            vendaIndividual = r.VendaIndividual, metaIndividual = metaInd,
+            metaLoja, lojaAtingiu = metaLoja > 0 && r.FaturamentoLoja >= metaLoja,
+            // Até dez/2026 existe a faixa reduzida; os mínimos vão em reais.
+            minimoLoja = regraNova ? (decimal?)null : Math.Round(r.MetaLoja * cfg.ThresholdLoja / 100m, 2),
+            minimoIndividual = regraNova ? (decimal?)null : Math.Round(r.MetaIndividual * cfg.ThresholdIndividual / 100m, 2),
+            performancePercent = r.PerformancePercent, semanasAvaliadas = r.SemanasAvaliadas,
+            elegivel = r.Elegivel, temCorte = r.TemCorte, motivo = r.Motivo, premio = r.Premio,
+            descontoValidade = r.DescontoValidade,
+            descontoAtendimentoWhatsapp = r.DescontoAtendimentoWhatsApp,
+            descontoValidadeLancamento = r.DescontoValidadeLancamento,
+            faltas = (r.Faltas ?? []).Select(f => f.ToString("yyyy-MM-dd")),
+            projecao = ProjecaoLinha(r.VendaIndividual, metaInd, ano, mes),
+            avaliacoes = meu.Avaliacoes.OrderBy(a => a.InicioSemana).Select(AvaliacaoDetalhe).ToList(),
+        });
     }
 
     /// <summary>Conversas do WhatsApp que geraram penalidade de SLA (sem resposta em 6h úteis)
@@ -392,7 +386,7 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
         {
             versao = RegulamentoPremiacao.VersaoDe(a, m),
             loja = lojaNome, ano = a, mes = m,
-            metaLoja = mt.MetaLoja, metaIndividual = mt.MetaIndividual,
+            metaLoja = CalculoPremiacao.MetaParaPremio(mt.MetaLoja, a), metaIndividual = CalculoPremiacao.MetaParaPremio(mt.MetaIndividual, a),
             valorBase, valorBaseReduzido,
             texto
         });
@@ -609,7 +603,7 @@ public class PremiacaoController(SistemaDbContext db, PremiacaoCalculoService ca
         {
             encontrado = true, tipo = "Demonstrativo de Premiação",
             colaborador = r.Colaborador, competencia = $"{mes:00}/{ano}",
-            metaIndividual = r.MetaIndividual, vendaIndividual = r.VendaIndividual,
+            metaIndividual = CalculoPremiacao.MetaParaPremio(r.MetaIndividual, ano), vendaIndividual = r.VendaIndividual,
             performance = r.PerformancePercent, premio = r.Premio
         });
     }

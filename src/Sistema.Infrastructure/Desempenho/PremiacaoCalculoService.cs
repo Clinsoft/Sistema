@@ -261,17 +261,21 @@ public class PremiacaoCalculoService(SistemaDbContext db, MetaEfetivaService met
                 Linha("Colaborador(a):", r.Colaborador);
                 Linha("Loja:", t.LojaNome);
                 c.Item().PaddingVertical(4).LineHorizontal(0.5f).LineColor("#e0e0e0");
-                Linha("Meta da loja:", $"{M(r.FaturamentoLoja)} de {M(r.MetaLoja)}  ({r.PercentLoja:0.#}%)");
-                Linha("Meta individual:", $"{M(r.VendaIndividual)} de {M(r.MetaIndividual)}  ({r.PercentIndividual:0.#}%)");
+                // O PDF vai para a colaboradora: mostra a meta a vender, nunca o faturamento da loja.
+                var metaLoja = CalculoPremiacao.MetaParaPremio(r.MetaLoja, ano);
+                var metaInd = CalculoPremiacao.MetaParaPremio(r.MetaIndividual, ano);
+                Linha("Meta da loja:", $"{M(metaLoja)}  ({(r.FaturamentoLoja >= metaLoja && metaLoja > 0 ? "atingida" : "não atingida")})");
+                Linha("Minha meta:", M(metaInd));
+                Linha("Minhas vendas:", M(r.VendaIndividual));
                 Linha("Performance comercial:", $"{r.PerformancePercent:0.#}% ({r.SemanasAvaliadas} semana(s))"
                     + (r.DescontoValidade > 0 ? $"  — desconto validade: -{r.DescontoValidade:0.#}" : ""));
                 c.Item().PaddingVertical(4).LineHorizontal(0.5f).LineColor("#e0e0e0");
-                Linha("Valor base (ativação da loja):", M(r.BaseLoja));
-                Linha("Fator individual:", $"{r.FatorIndividual * 100:0}%");
+                Linha("Valor base:", M(r.BaseLoja));
+                if (!CalculoPremiacao.ExigeMinimoMeta(ano)) Linha("Fator individual:", $"{r.FatorIndividual * 100:0}%");
                 Linha("Prêmio do mês:", M(r.Premio), destaque: true);
                 if (r.Premio == 0 && !string.IsNullOrEmpty(r.Motivo))
                     c.Item().PaddingTop(4).Background("#F6EDD9").Padding(8).Text($"Sem prêmio neste mês: {r.Motivo}").FontSize(9).FontColor("#9a6b18");
-                c.Item().PaddingTop(8).Text("Cálculo: Valor base × Fator individual × Performance% (conforme o Regulamento). Documento informativo; o prêmio, quando devido, segue as condições do regulamento.")
+                c.Item().PaddingTop(8).Text($"Cálculo: Valor base × {(CalculoPremiacao.ExigeMinimoMeta(ano) ? "" : "Fator individual × ")}Performance% (conforme o Regulamento). Documento informativo; o prêmio, quando devido, segue as condições do regulamento.")
                     .FontSize(8).FontColor("#777");
             });
             page.Footer().PaddingTop(8).Row(f =>

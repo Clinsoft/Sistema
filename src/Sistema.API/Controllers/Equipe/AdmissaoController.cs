@@ -466,7 +466,13 @@ public class AdmissaoPublicaController(SistemaDbContext db, IWebHostEnvironment 
         {
             var tipos = await db.AdmissoesDocumento.Where(d => d.ProcessoId == p.Id).Select(d => d.Tipo).ToListAsync(ct);
             var faltam = AdmissaoTextos.Obrigatorios.Where(o => !tipos.Contains(o)).ToList();
-            if (faltam.Count > 0) return BadRequest(new { mensagem = "Faltam documentos: " + string.Join(", ", faltam) });
+            if (faltam.Count > 0)
+            {
+                // Guarda o que foi digitado mesmo sem enviar: antes a recusa jogava tudo fora.
+                p.SalvarDados(r.Json, false);
+                await db.SaveChangesAsync(ct);
+                return BadRequest(new { mensagem = "Falta a foto de: " + string.Join(", ", faltam) + ". O que você digitou está salvo." });
+            }
         }
         p.SalvarDados(r.Json, r.Enviar);
         await db.SaveChangesAsync(ct);

@@ -60,13 +60,21 @@
                   <v-text-field v-model="d.ctpsSerie" label="Série" v-bind="f" />
                   <v-text-field v-model="d.ctpsUf" label="UF" v-bind="f" style="max-width:80px" />
                 </div>
-                <v-text-field v-model="d.titulo" label="Título de eleitor" v-bind="f" />
-                <div class="d-flex ga-2">
+                <div class="sec">Você tem estes documentos?</div>
+                <div class="text-body-2 text-medium-emphasis mb-2">Não são obrigatórios. Se não tiver, marque "Não" e siga em frente.</div>
+                <div v-for="q in perguntasTem" :key="q.k" class="d-flex align-center ga-2 mb-2">
+                  <span class="text-body-2 flex-grow-1">{{ q.t }}</span>
+                  <v-btn-toggle v-model="d[q.k]" density="compact" variant="outlined" color="green" divided>
+                    <v-btn value="Sim" size="small">Sim</v-btn><v-btn value="Não" size="small">Não</v-btn>
+                  </v-btn-toggle>
+                </div>
+                <v-text-field v-if="d.temTitulo === 'Sim'" v-model="d.titulo" label="Título de eleitor nº" v-bind="f" />
+                <div v-if="d.temTitulo === 'Sim'" class="d-flex ga-2">
                   <v-text-field v-model="d.tituloZona" label="Zona" v-bind="f" />
                   <v-text-field v-model="d.tituloSecao" label="Seção" v-bind="f" />
                 </div>
-                <v-text-field v-if="d.sexo === 'Masculino'" v-model="d.reservista" label="Certificado de reservista nº" v-bind="f" />
-                <v-text-field v-model="d.cnh" label="CNH nº e categoria (se tiver)" v-bind="f" />
+                <v-text-field v-if="d.temReservista === 'Sim' && d.sexo !== 'Feminino'" v-model="d.reservista" label="Certificado de reservista nº" v-bind="f" />
+                <v-text-field v-if="d.temCnh === 'Sim'" v-model="d.cnh" label="CNH nº e categoria" v-bind="f" />
                 <v-select v-model="d.deficiencia" :items="['Não','Física','Auditiva','Visual','Intelectual','Mental','Reabilitado(a)']" label="Possui deficiência?*" v-bind="f" />
 
                 <div class="sec">Endereço</div>
@@ -107,8 +115,10 @@
             <v-card class="mb-3" rounded="lg">
               <v-card-title class="text-subtitle-1 font-weight-bold">2. Fotos dos documentos</v-card-title>
               <v-card-text>
-                <div class="text-body-2 mb-2">Tire uma foto nítida, com boa luz, de cada documento. Os marcados com * são obrigatórios.</div>
-                <div v-for="t in p.tiposDocumento" :key="t" class="docrow">
+                <div class="text-body-2 mb-2">Tire uma foto nítida, com boa luz, de cada documento. O que você preencheu acima fica salvo.</div>
+                <template v-for="g in gruposDoc" :key="g.t">
+                <div class="sec">{{ g.t }}</div>
+                <div v-for="t in g.itens" :key="t" class="docrow">
                   <div class="flex-grow-1">
                     <div class="text-body-2 font-weight-medium">{{ t }}<span v-if="p.obrigatorios.includes(t)" class="text-red">*</span></div>
                     <div v-for="x in docsDo(t)" :key="x.id" class="text-caption d-flex align-center">
@@ -119,10 +129,17 @@
                   <v-btn size="small" :color="docsDo(t).length ? 'grey' : 'green'" variant="tonal" :loading="enviando === t"
                     prepend-icon="mdi-camera" @click="escolher(t)">{{ docsDo(t).length ? 'Mais' : 'Enviar' }}</v-btn>
                 </div>
+                </template>
                 <input ref="inputArq" type="file" accept="image/*,application/pdf" hidden @change="enviarArquivo">
               </v-card-text>
             </v-card>
 
+            <v-alert v-if="pendencias.length" type="warning" variant="tonal" class="mb-3">
+              <b>Falta só isto para enviar:</b>
+              <ul class="pl-5"><li v-for="x in pendencias" :key="x">{{ x }}</li></ul>
+              <div class="text-caption mt-1">O que você já preencheu está salvo.</div>
+            </v-alert>
+            <div v-if="salvoEm" class="text-caption text-medium-emphasis text-center mb-2">Salvo automaticamente às {{ salvoEm }}</div>
             <div class="d-flex ga-2 mb-8">
               <v-btn variant="tonal" :loading="salvando" @click="salvar(false)">Salvar rascunho</v-btn>
               <v-spacer />
@@ -187,7 +204,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/composables/useApi'
 import { useNotifStore } from '@/stores/notif'
@@ -208,7 +225,7 @@ const escolaridades = ['Fundamental incompleto', 'Fundamental completo', 'Médio
 
 const vazio = () => ({ dataNascimento: '', sexo: '', estadoCivil: '', racaCor: '', escolaridade: '', nomeMae: '', nomePai: '',
   naturalidade: '', nacionalidade: 'Brasileira', email: '', rg: '', rgOrgao: '', rgEmissao: '', pis: '', primeiroEmprego: '', ctpsTipo: 'Digital', ctpsNumero: '', ctpsSerie: '', ctpsUf: '',
-  titulo: '', tituloZona: '', tituloSecao: '', reservista: '', cnh: '', deficiencia: 'Não', cep: '', logradouro: '', numero: '', complemento: '',
+  titulo: '', tituloZona: '', tituloSecao: '', reservista: '', cnh: '', temTitulo: '', temReservista: '', temCnh: '', temCertidao: '', deficiencia: 'Não', cep: '', logradouro: '', numero: '', complemento: '',
   bairro: '', cidade: '', uf: '', pix: '', banco: '', agencia: '', conta: '', emergenciaNome: '', emergenciaFone: '',
   dependentes: [] as any[], uniforme: '' })
 const d = ref<any>(vazio())
@@ -221,12 +238,55 @@ const br = (s: string) => s ? new Date(s.slice(0, 10) + 'T12:00').toLocaleDateSt
 const dataHora = (s: string) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const docsDo = (t: string) => (p.value?.documentos ?? []).filter((x: any) => x.tipo === t)
 
-async function carregar() {
+// Documentos que a pessoa pode não ter: pergunta em vez de exigir
+const perguntasTem = computed(() => [
+  { k: 'temTitulo', t: 'Título de eleitor' },
+  ...(d.value.sexo === 'Feminino' ? [] : [{ k: 'temReservista', t: 'Certificado de reservista' }]),
+  { k: 'temCnh', t: 'Carteira de motorista (CNH)' },
+  { k: 'temCertidao', t: 'Certidão de nascimento ou casamento' },
+])
+const docPergunta: Record<string, string> = { 'Título de eleitor': 'temTitulo', 'Certificado de reservista': 'temReservista', 'Certidão de nascimento ou casamento': 'temCertidao' }
+const gruposDoc = computed(() => {
+  const tipos: string[] = p.value?.tiposDocumento ?? [], ob: string[] = p.value?.obrigatorios ?? []
+  const some = (t: string) => !docsDo(t).length && (d.value[docPergunta[t]] === 'Não' || (t === 'Certificado de reservista' && d.value.sexo === 'Feminino'))
+  return [{ t: 'Obrigatórios', itens: tipos.filter(t => ob.includes(t)) },
+    { t: 'Só se você tiver', itens: tipos.filter(t => !ob.includes(t) && !some(t)) }]
+})
+const tentouEnviar = ref(false)
+const pendencias = computed(() => !tentouEnviar.value ? [] : [
+  ...obrigCampos.filter(([k]) => !String(d.value[k] ?? '').trim()).map(([, n]) => n[0].toUpperCase() + n.slice(1)),
+  ...(p.value?.obrigatorios ?? []).filter((t: string) => !docsDo(t).length).map((t: string) => `Foto: ${t}`)])
+
+// Rascunho automático: nada do que foi digitado se perde ao enviar foto, abrir a câmera ou fechar a página
+const salvoEm = ref('')
+let ultimoJson = ''
+let timer: ReturnType<typeof setTimeout> | undefined
+const podeEditar = () => p.value?.etapa === 'DadosColaborador' && p.value?.aguardandoQuem === 'Candidato'
+async function salvarRascunho() {
+  clearTimeout(timer)
+  const json = JSON.stringify(d.value)
+  if (!podeEditar() || salvando.value || json === ultimoJson) return
+  try {
+    await api.put(`/admissao-publica/${token}/dados`, { json, enviar: false }, { _quiet: true })
+    ultimoJson = json
+    salvoEm.value = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  } catch { /* sem internet: tenta de novo na próxima alteração */ }
+}
+watch(d, () => { if (podeEditar()) { clearTimeout(timer); timer = setTimeout(salvarRascunho, 1500) } }, { deep: true })
+const aoEsconder = () => { if (document.visibilityState === 'hidden') salvarRascunho() }
+document.addEventListener('visibilitychange', aoEsconder)
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', aoEsconder); clearTimeout(timer) })
+
+/** soDocs = atualiza só a lista de documentos, sem mexer no que está digitado no formulário. */
+async function carregar(soDocs = false) {
   try {
     const r = await api.get(`/admissao-publica/${token}`)
     p.value = r.data
+    if (soDocs) return
     if (r.data.dadosJson) { try { d.value = { ...vazio(), ...JSON.parse(r.data.dadosJson) } } catch { /* ignora */ } }
     if (!d.value.email && r.data.email) d.value.email = r.data.email
+    for (const [t, k] of Object.entries(docPergunta)) if (!d.value[k] && docsDo(t).length) d.value[k] = 'Sim'
+    ultimoJson = JSON.stringify(d.value)
   } catch (e: any) {
     erro.value = e?.response?.data?.mensagem ?? 'Link inválido ou expirado.'
   } finally { carregando.value = false }
@@ -241,7 +301,7 @@ async function buscarCep() {
   } catch { /* sem internet: digita */ }
 }
 
-function escolher(t: string) { tipoSel = t; inputArq.value?.click() }
+function escolher(t: string) { salvarRascunho(); tipoSel = t; inputArq.value?.click() }
 async function enviarArquivo(ev: Event) {
   const el = ev.target as HTMLInputElement
   const arq = el.files?.[0]; el.value = ''
@@ -250,7 +310,7 @@ async function enviarArquivo(ev: Event) {
   try {
     const fd = new FormData(); fd.append('tipo', tipoSel); fd.append('arquivo', arq)
     await api.post(`/admissao-publica/${token}/documentos`, fd, { timeout: 120000 })
-    await carregar()
+    await carregar(true)
   } catch { /* erro já avisado */ } finally { enviando.value = '' }
 }
 const inputAso = ref<HTMLInputElement | null>(null)
@@ -267,7 +327,7 @@ async function enviarAso(ev: Event) {
   } catch { /* erro já avisado */ } finally { enviandoAso.value = false }
 }
 async function apagarDoc(id: string) {
-  await api.delete(`/admissao-publica/${token}/documentos/${id}`); await carregar()
+  await api.delete(`/admissao-publica/${token}/documentos/${id}`); await carregar(true)
 }
 
 const obrigCampos: [string, string][] = [['dataNascimento', 'data de nascimento'], ['sexo', 'sexo'], ['estadoCivil', 'estado civil'],
@@ -277,9 +337,14 @@ const obrigCampos: [string, string][] = [['dataNascimento', 'data de nascimento'
 
 async function salvar(enviar: boolean) {
   if (enviar) {
-    const falta = obrigCampos.filter(([k]) => !String(d.value[k] ?? '').trim()).map(([, n]) => n)
-    if (falta.length) { notif.erro('Preencha: ' + falta.join(', ')); return }
+    tentouEnviar.value = true
+    if (pendencias.value.length) { await salvarRascunho(); notif.erro('Ainda não foi enviado. Veja o que falta na lista acima do botão.'); return }
+    // marcou "Não tenho": não manda número digitado antes por engano
+    if (d.value.temTitulo === 'Não') Object.assign(d.value, { titulo: '', tituloZona: '', tituloSecao: '' })
+    if (d.value.temReservista === 'Não') d.value.reservista = ''
+    if (d.value.temCnh === 'Não') d.value.cnh = ''
   }
+  clearTimeout(timer)
   salvando.value = true
   try {
     await api.put(`/admissao-publica/${token}/dados`, { json: JSON.stringify(d.value), enviar })
@@ -296,7 +361,7 @@ async function aceitar() {
   } catch { /* avisado */ } finally { salvando.value = false }
 }
 
-onMounted(carregar)
+onMounted(() => carregar())
 </script>
 
 <style scoped>

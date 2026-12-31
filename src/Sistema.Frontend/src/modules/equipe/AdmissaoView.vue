@@ -263,7 +263,7 @@ const colunas = [
 const camposDados: [string, string][] = [['dataNascimento', 'Nascimento'], ['sexo', 'Sexo'], ['estadoCivil', 'Estado civil'], ['racaCor', 'Raça/cor'],
   ['escolaridade', 'Escolaridade'], ['nomeMae', 'Mãe'], ['nomePai', 'Pai'], ['naturalidade', 'Naturalidade'], ['email', 'E-mail'], ['rg', 'RG'],
   ['rgOrgao', 'Órgão'], ['rgEmissao', 'Emissão RG'], ['pis', 'PIS'], ['primeiroEmprego', '1º emprego'], ['ctpsTipo', 'CTPS'], ['ctpsNumero', 'CTPS nº'], ['ctpsSerie', 'Série'], ['ctpsUf', 'UF CTPS'],
-  ['titulo', 'Título'], ['tituloZona', 'Zona'], ['tituloSecao', 'Seção'], ['reservista', 'Reservista'], ['cnh', 'CNH'], ['deficiencia', 'Deficiência'], ['cep', 'CEP'], ['logradouro', 'Rua'], ['numero', 'Nº'], ['complemento', 'Compl.'],
+  ['temTitulo', 'Tem título?'], ['titulo', 'Título'], ['tituloZona', 'Zona'], ['tituloSecao', 'Seção'], ['temReservista', 'Tem reservista?'], ['reservista', 'Reservista'], ['temCnh', 'Tem CNH?'], ['cnh', 'CNH'], ['temCertidao', 'Tem certidão?'], ['deficiencia', 'Deficiência'], ['cep', 'CEP'], ['logradouro', 'Rua'], ['numero', 'Nº'], ['complemento', 'Compl.'],
   ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['pix', 'Pix'], ['banco', 'Banco'], ['agencia', 'Agência'], ['conta', 'Conta'],
   ['emergenciaNome', 'Emergência'], ['emergenciaFone', 'Tel. emergência'], ['uniforme', 'Uniforme']]
 

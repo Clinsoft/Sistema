@@ -40,6 +40,6 @@ public class PremioDesligadoTests
         var r = CalculoPremiacao.Calcular(Guid.NewGuid(), "Ana", Guid.NewGuid(), loja, 100, individual, 100, 100, 4,
             ConfiguracaoPremiacao.Padrao(Guid.NewGuid()), 400, null, ano);
         Assert.Equal(esperado, r.Premio);
-        if (ano == 2027 && esperado == 0) Assert.Contains("103%", r.Motivo);
+        if (ano == 2027 && esperado == 0) { Assert.Contains("não atingi", r.Motivo); Assert.DoesNotContain("%", r.Motivo); }
     }
 }

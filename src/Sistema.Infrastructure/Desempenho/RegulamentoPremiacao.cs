@@ -11,7 +11,7 @@ namespace Sistema.Infrastructure.Desempenho;
 /// </summary>
 public static class RegulamentoPremiacao
 {
-    /// <summary>De janeiro/2027 em diante vale a 3.0 (mínimo de 103% e pagamento no dia 28); antes, a 2.0.</summary>
+    /// <summary>De janeiro/2027 em diante vale a 3.0 (meta única em reais, sem faixa reduzida, e pagamento no dia 28); antes, a 2.0.</summary>
     public static string VersaoDe(int ano, int mes) => CalculoPremiacao.ExigeMinimoMeta(ano) ? "3.0" : "2.0";
 
     private static readonly CultureInfo PtBr = new("pt-BR");
@@ -126,7 +126,9 @@ public static class RegulamentoPremiacao
         var comp = inicio.ToString("MMMM 'de' yyyy", PtBr);
         var mesApuracao = inicio.AddMonths(1).ToString("MMMM 'de' yyyy", PtBr);
         var diaPagamento = CalculoPremiacao.DataPagamento(ano, mes).ToString("d 'de' MMMM 'de' yyyy", PtBr);
-        var min = CalculoPremiacao.MinimoMeta.ToString("0.##", PtBr);
+        // O termo informa só o valor a vender (já com o adicional sobre o planejamento), sem percentual.
+        metaLoja = CalculoPremiacao.MetaParaPremio(metaLoja, ano);
+        metaIndividual = CalculoPremiacao.MetaParaPremio(metaIndividual, ano);
         var pres = minPresenca.ToString("0.##", PtBr);
 
         var sb = new StringBuilder();
@@ -139,8 +141,8 @@ public static class RegulamentoPremiacao
         P("CLÁUSULA PRIMEIRA: NATUREZA, FINALIDADE E PAGAMENTO");
         P("1.1. Natureza: O Prêmio é uma liberalidade da Empresa, concedida em dinheiro em razão de desempenho superior ao ordinariamente esperado. Não é salário, comissão, gratificação ajustada nem participação nos lucros.");
         P("1.2. Efeitos: Nos termos do artigo 457, § 2º, da CLT, o Prêmio não integra a remuneração, não se incorpora ao contrato de trabalho e não é base de encargo trabalhista ou previdenciário. O Imposto de Renda é retido conforme a legislação.");
-        P("1.3. Desempenho ordinariamente esperado: É o cumprimento da jornada, das rotinas da função e das metas de venda até 100%. Esse desempenho já é remunerado pelo salário.");
-        P($"1.4. Desempenho superior: É o resultado que alcança, ao mesmo tempo, no mínimo {min}% da Meta da Loja e {min}% da Meta Individual, com cumprimento dos critérios da Cláusula Segunda.");
+        P("1.3. Desempenho ordinariamente esperado: É o cumprimento da jornada, das rotinas da função e do volume normal de vendas da loja, inferior às metas deste Regulamento. Esse desempenho já é remunerado pelo salário.");
+        P("1.4. Desempenho superior: É o resultado que alcança, ao mesmo tempo, a Meta da Loja e a Meta Individual, fixadas acima do volume normal de vendas, com cumprimento dos critérios da Cláusula Segunda.");
         P($"1.5. Vendas, apuração e pagamento: São consideradas as vendas do primeiro ao último dia de cada mês. A apuração é feita no mês seguinte ao das vendas. O pagamento é efetuado no dia 28 do mês subsequente à apuração. Se o dia 28 cair em final de semana, o pagamento é efetuado no próximo dia útil. Assim, para as vendas de {comp}, a apuração será feita em {mesApuracao} e o pagamento será efetuado em {diaPagamento}.");
 
         P("CLÁUSULA SEGUNDA: ELEGIBILIDADE");
@@ -153,12 +155,12 @@ public static class RegulamentoPremiacao
 
         P("CLÁUSULA TERCEIRA: META DA LOJA");
         P($"3.1. A Meta da Loja no mês é de {M(metaLoja)}.");
-        P($"3.2. O Prêmio só é ativado quando o faturamento da loja alcança no mínimo {min}% da Meta da Loja. Abaixo desse percentual, não há Prêmio para nenhum colaborador, nem pagamento proporcional.");
-        P($"3.3. Alcançado o mínimo, o Valor Base é de {M(valorBase)} por colaborador.");
+        P("3.2. O Prêmio só é ativado quando as vendas da loja alcançam a Meta da Loja. Abaixo desse valor, não há Prêmio para nenhum colaborador, nem pagamento proporcional.");
+        P($"3.3. Alcançada a meta, o Valor Base é de {M(valorBase)} por colaborador.");
 
         P("CLÁUSULA QUARTA: META INDIVIDUAL");
         P($"4.1. A Meta Individual no mês é de {M(metaIndividual)}. Ela resulta da divisão da Meta da Loja pela equipe que trabalhou no mês, considerados os dias de permanência de cada pessoa e arredondado o total para número inteiro.");
-        P($"4.2. Participa do cálculo o colaborador que alcançar no mínimo {min}% da Meta Individual. Abaixo desse percentual, não há Prêmio nem pagamento proporcional, ainda que a loja tenha alcançado a meta.");
+        P("4.2. Participa do cálculo o colaborador que alcançar a Meta Individual. Abaixo desse valor, não há Prêmio nem pagamento proporcional, ainda que a loja tenha alcançado a meta.");
 
         P("CLÁUSULA QUINTA: CÁLCULO E PERFORMANCE COMERCIAL");
         P("5.1. Cálculo: Prêmio = Valor Base × Performance Comercial (%).");
@@ -192,7 +194,7 @@ public static class RegulamentoPremiacao
         P("7.4. Sem direito adquirido: O recebimento em um mês não garante recebimento em meses seguintes.");
         P("7.5. Alteração: A Empresa pode alterar, suspender ou encerrar este Regulamento mediante comunicação prévia. A mudança vale apenas para os meses de venda seguintes à comunicação.");
         P("7.6. Dúvidas e revisão: O colaborador pode pedir a revisão da sua apuração ao gestor em até 5 dias úteis após a divulgação do resultado.");
-        P($"7.7. Aceite: O colaborador declara que recebeu, leu e compreendeu este Regulamento, inclusive a meta mínima de {min}% e a condição do item 7.3. O aceite é registrado mensalmente no sistema da Empresa.");
+        P("7.7. Aceite: O colaborador declara que recebeu, leu e compreendeu este Regulamento, inclusive os valores das metas e a condição do item 7.3. O aceite é registrado mensalmente no sistema da Empresa.");
 
         P("CLÁUSULA OITAVA: PROTEÇÃO DE DADOS (LEI Nº 13.709/2018)");
         P("8.1. Dados tratados: Para comprovar o aceite, a Empresa trata foto de rosto, assinatura eletrônica, geolocalização, endereço IP, data e hora.");

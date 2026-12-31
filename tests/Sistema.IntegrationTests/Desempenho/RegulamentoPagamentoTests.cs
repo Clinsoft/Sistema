@@ -13,7 +13,10 @@ public class RegulamentoPagamentoTests
     {
         var t = Texto(2027, 1);
         Assert.Contains("vendas de janeiro de 2027, a apuração será feita em fevereiro de 2027 e o pagamento será efetuado em 29 de março de 2027", t);
-        Assert.Contains("no mínimo 103% da Meta da Loja", t);
+        // Só o valor a vender (1000 e 500 já com o adicional), sem falar em percentual.
+        Assert.Contains("A Meta da Loja no mês é de R$ 1.030,00.", t);
+        Assert.Contains("A Meta Individual no mês é de R$ 515,00.", t);
+        Assert.DoesNotContain("103%", t);
         Assert.Contains("tiver sido dispensado, com ou sem justa causa", t);
         Assert.DoesNotContain("90%", t);
         Assert.DoesNotContain("{", t);

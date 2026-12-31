@@ -59,7 +59,7 @@ public static class AdmissaoFicha
         ("nomeMae", "Nome da mãe"), ("nomePai", "Nome do pai"), ("email", "E-mail"),
         ("rg", "RG"), ("rgOrgao", "Órgão emissor/UF"), ("rgEmissao", "Emissão do RG"), ("pis", "PIS/NIS"), ("primeiroEmprego", "Primeiro emprego"),
         ("ctpsTipo", "CTPS"), ("ctpsNumero", "CTPS nº"), ("ctpsSerie", "CTPS série"), ("ctpsUf", "CTPS UF"),
-        ("titulo", "Título de eleitor"), ("tituloZona", "Zona"), ("tituloSecao", "Seção"), ("reservista", "Reservista"), ("cnh", "CNH"),
+        ("temTitulo", "Tem título de eleitor"), ("titulo", "Título de eleitor"), ("tituloZona", "Zona"), ("tituloSecao", "Seção"), ("temReservista", "Tem reservista"), ("reservista", "Reservista"), ("temCnh", "Tem CNH"), ("cnh", "CNH"), ("temCertidao", "Tem certidão de nascimento/casamento"),
         ("cep", "CEP"), ("logradouro", "Logradouro"), ("numero", "Número"), ("complemento", "Complemento"), ("bairro", "Bairro"), ("cidade", "Cidade"), ("uf", "UF"),
         ("pix", "Chave Pix"), ("banco", "Banco"), ("agencia", "Agência"), ("conta", "Conta"),
         ("emergenciaNome", "Contato de emergência"), ("emergenciaFone", "Telefone de emergência"), ("uniforme", "Tamanho do uniforme"),

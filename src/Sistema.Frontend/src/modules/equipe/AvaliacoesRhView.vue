@@ -61,39 +61,41 @@
         <v-spacer />
         <v-btn color="primary" prepend-icon="mdi-plus" class="ml-3" @click="dlgClima = true">Abrir pesquisa</v-btn>
       </div>
-      <v-card v-for="p in pesquisas" :key="p.id" variant="outlined" class="mb-3 pa-3">
+      <v-card v-for="p in pesquisasTela" :key="p.id" variant="outlined" class="mb-3 pa-3">
         <div class="d-flex flex-wrap align-center ga-2">
-          <div class="font-weight-bold">{{ p.titulo }}</div>
+          <div class="font-weight-bold">{{ p.titulo }}<template v-if="auth.lojaAtual"> · {{ auth.lojaAtual.nome }}</template></div>
           <span class="text-caption text-medium-emphasis">{{ fmtD(p.inicio) }} a {{ fmtD(p.fim) }}</span>
           <v-chip size="small" :color="p.aberta ? 'success' : 'grey'" variant="tonal">{{ p.aberta ? 'Aberta' : 'Encerrada' }}</v-chip>
           <v-chip size="small" variant="tonal">{{ p.respostas }} de {{ p.convidadas }} responderam</v-chip>
-          <v-chip v-if="p.media != null" size="small" :color="corMedia(p.media)" variant="flat">Média {{ p.media }}</v-chip>
+          <v-chip v-if="p.media != null" size="small" :color="corMedia(p.media)" variant="flat">Média {{ nota(p.media) }}</v-chip>
           <v-spacer />
           <v-btn v-if="p.aberta" size="small" variant="text" @click="encerrar(p)">Encerrar</v-btn>
         </div>
-        <div v-if="p.respostas" class="mt-3">
+        <v-alert v-if="p.filtrada && !p.colunas.length" type="info" variant="tonal" density="compact" class="mt-3">
+          <template v-if="p.media == null">Esta loja tem {{ p.respostas }} resposta(s). A média aparece a partir de 3, para manter o anonimato.</template>
+          <template v-else>A nota de cada pergunta por loja aparece quando todas as lojas tiverem pelo menos 3 respostas, para manter o anonimato.</template>
+          Para ver a nota geral das perguntas, escolha "Todas as lojas" no topo da tela.
+        </v-alert>
+        <div v-else-if="p.respostas" class="mt-3">
           <v-table density="compact">
             <thead><tr>
-              <th>Pergunta (nota de 1 a 5)</th><th class="text-center">Geral</th>
-              <template v-if="p.perguntaPorLoja"><th v-for="l in p.porLoja" :key="l.loja" class="text-center">{{ l.loja }}</th></template>
+              <th>Pergunta (nota de 1 a 5)</th><th v-for="c in p.colunas" :key="c.t" class="text-center">{{ c.t }}</th>
             </tr></thead>
             <tbody>
               <tr v-for="q in PERGUNTAS_CLIMA" :key="q.k">
                 <td>{{ q.t }}</td>
-                <td class="text-center"><v-chip size="small" variant="tonal" :color="corMedia(p.porPergunta[q.k])">{{ nota(p.porPergunta[q.k]) }}</v-chip></td>
-                <template v-if="p.perguntaPorLoja">
-                  <td v-for="l in p.porLoja" :key="l.loja" class="text-center"><v-chip size="small" variant="tonal" :color="corMedia(l.porPergunta?.[q.k])">{{ nota(l.porPergunta?.[q.k]) }}</v-chip></td>
-                </template>
+                <td v-for="c in p.colunas" :key="c.t" class="text-center"><v-chip size="small" variant="tonal" :color="corMedia(c.n?.[q.k])">{{ nota(c.n?.[q.k]) }}</v-chip></td>
               </tr>
             </tbody>
           </v-table>
           <div v-if="!p.perguntaPorLoja" class="text-caption text-medium-emphasis mt-1">
             A nota de cada pergunta por loja aparece quando todas as lojas tiverem pelo menos 3 respostas, para manter o anonimato.
           </div>
-          <div v-if="p.porLoja.length" class="mt-2 text-body-2">
+          <div v-if="!p.filtrada && p.porLoja.length" class="mt-2 text-body-2">
             Por loja: <span v-for="l in p.porLoja" :key="l.loja" class="mr-3">{{ l.loja }} <b>{{ nota(l.media) }}</b> ({{ l.respostas }} respostas)</span>
           </div>
-          <div v-if="p.comentarios.length" class="mt-2">
+          <div v-if="p.filtrada" class="mt-2 text-caption text-medium-emphasis">Os comentários não são separados por loja. Para ler, escolha "Todas as lojas".</div>
+          <div v-else-if="p.comentarios.length" class="mt-2">
             <div class="text-subtitle-2">Comentários</div>
             <div v-for="(c, i) in p.comentarios" :key="i" class="text-body-2 text-medium-emphasis">“{{ c }}”</div>
           </div>
@@ -228,7 +230,16 @@ async function excluirForm(f: any) {
   try { await api.delete(`/rh-form/formularios/${f.id}`); await carregar() } catch { notif.erro('Erro ao excluir.') }
 }
 
-// clima
+// clima: segue a loja escolhida no topo (sem loja = as duas juntas)
+const pesquisasTela = computed(() => pesquisas.value.map((p: any) => {
+  const id = auth.lojaAtualId
+  if (!id) return { ...p, filtrada: false, colunas: [{ t: 'Geral', n: p.porPergunta },
+    ...(p.perguntaPorLoja ? p.porLoja.map((l: any) => ({ t: l.loja, n: l.porPergunta })) : [])] }
+  const l = p.porLoja.find((x: any) => x.lojaId === id)
+  const part = p.participacao?.find((x: any) => x.lojaId === id)
+  return { ...p, filtrada: true, respostas: part?.respostas ?? 0, convidadas: part?.convidadas ?? 0, media: l?.media ?? null,
+    colunas: p.perguntaPorLoja && l ? [{ t: l.loja, n: l.porPergunta }] : [] }
+}))
 const nota = (v?: number | null) => v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })
 const dlgClima = ref(false)
 const fim15 = (() => { const d = new Date(hojeIso + 'T12:00'); d.setDate(d.getDate() + 14); return d.toISOString().slice(0, 10) })()

@@ -219,8 +219,9 @@ public class RhFormulariosController(SistemaDbContext db, IWebHostEnvironment en
         var ids = ps.Select(p => p.Id).ToList();
         var resp = await db.FormulariosRh.AsNoTracking().Where(f => f.Tipo == "Clima" && f.PesquisaId != null && ids.Contains(f.PesquisaId.Value))
             .Select(f => new { f.PesquisaId, f.LocalEstoqueId, f.RespostasJson, f.Media, f.Comentario }).ToListAsync(ct);
-        var total = (await db.Usuarios.AsNoTracking().Where(u => u.EmpresaId == empresaId && u.Ativo && u.Salario != null && u.Salario > 0)
-            .Select(u => u.Cargo).ToListAsync(ct)).Count(c => !RhController.EhSocio(c));
+        var equipe = (await db.Usuarios.AsNoTracking().Where(u => u.EmpresaId == empresaId && u.Ativo && u.Salario != null && u.Salario > 0)
+            .Select(u => new { u.Cargo, u.LocalEstoqueId }).ToListAsync(ct)).Where(u => !RhController.EhSocio(u.Cargo)).ToList();
+        var total = equipe.Count;
         var hoje = Hoje;
         return Ok(ps.Select(p =>
         {
@@ -237,7 +238,7 @@ public class RhFormulariosController(SistemaDbContext db, IWebHostEnvironment en
             var abrePorLoja = grupos.Count > 1 && grupos.All(g => g.Count() >= 3);
             // recorte por loja só com 3+ respostas (protege o anonimato)
             var porLoja = grupos.Where(g => g.Count() >= 3)
-                .Select(g => new { loja = g.Key is Guid l && lojas.TryGetValue(l, out var n) ? n : "sem loja", respostas = g.Count(),
+                .Select(g => new { lojaId = g.Key, loja = g.Key is Guid l && lojas.TryGetValue(l, out var n) ? n : "sem loja", respostas = g.Count(),
                     media = Math.Round(g.Where(x => x.Media != null).Select(x => x.Media!.Value).DefaultIfEmpty(0).Average(), 2),
                     porPergunta = abrePorLoja ? Medias(g.Select(x => x.RespostasJson)) : null }).OrderBy(x => x.loja).ToList();
             return new
@@ -246,6 +247,9 @@ public class RhFormulariosController(SistemaDbContext db, IWebHostEnvironment en
                 aberta = p.Inicio <= hoje && p.Fim >= hoje, respostas = rs.Count, convidadas = total,
                 media = rs.Count == 0 ? (decimal?)null : Math.Round(rs.Where(x => x.Media != null).Select(x => x.Media!.Value).DefaultIfEmpty(0).Average(), 2),
                 porPergunta, porLoja, perguntaPorLoja = abrePorLoja,
+                // só a contagem (sem nota): quantas pessoas de cada loja já responderam
+                participacao = lojas.Keys.Select(id => new { lojaId = id, respostas = rs.Count(r => r.LocalEstoqueId == id),
+                    convidadas = equipe.Count(u => u.LocalEstoqueId == id) }),
                 comentarios = rs.Count >= 3 ? rs.Where(r => !string.IsNullOrWhiteSpace(r.Comentario)).Select(r => r.Comentario).OrderBy(_ => Guid.NewGuid()).ToList() : [],
             };
         }));

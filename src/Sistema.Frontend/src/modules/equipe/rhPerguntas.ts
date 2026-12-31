@@ -20,6 +20,18 @@ export const PERGUNTAS_SAIDA = [
 export const MOTIVOS_SAIDA = ['Pedido: outro emprego', 'Pedido: salário', 'Pedido: horário/escala', 'Pedido: estudo', 'Pedido: mudança de cidade',
   'Pedido: relação com a gestão/equipe', 'Pedido: motivos pessoais/família', 'Dispensa: desempenho', 'Dispensa: conduta', 'Fim da experiência', 'Outro']
 
+/** O que fazer quando a nota da pergunta fica abaixo de 4. */
+export const DICAS_CLIMA: Record<string, string> = {
+  orgulho: 'reconheça o bom trabalho e conte à equipe os resultados e planos da empresa.',
+  lideranca: 'converse com cada pessoa todo mês, ouvindo e dando retorno sobre o trabalho.',
+  equipe: 'observe se há conflito ou divisão desigual de tarefas e converse com a equipe.',
+  escala: 'entregue a escala com antecedência, evite mudanças de última hora e pergunte o que mais incomoda.',
+  salario: 'explique os reajustes e como se ganha o prêmio, inclusive quando ele não é pago.',
+  treinamento: 'pergunte em que a equipe tem mais dúvida e marque um treinamento curto.',
+  condicoes: 'pergunte o que falta ou atrapalha no dia a dia e resolva primeiro o que é simples.',
+  recomendaria: 'veja as outras notas baixas: elas costumam explicar por que a pessoa não recomendaria.',
+}
+
 export const PERGUNTAS_CLIMA = [
   { k: 'orgulho', t: 'Sinto orgulho de trabalhar aqui' },
   { k: 'lideranca', t: 'Minha gestora me trata com respeito e me dá retorno' },

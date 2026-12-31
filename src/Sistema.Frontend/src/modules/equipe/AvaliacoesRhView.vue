@@ -100,6 +100,32 @@
             <div v-for="(c, i) in p.comentarios" :key="i" class="text-body-2 text-medium-emphasis">“{{ c }}”</div>
           </div>
         </div>
+        <!-- Leitura automática das notas -->
+        <v-sheet v-if="p.media != null" rounded="lg" border class="mt-3 pa-3">
+          <div class="text-subtitle-2 mb-1">Como ler este resultado</div>
+          <div class="text-body-2">Média <b>{{ nota(p.media) }}</b> de 5: <b>{{ leitura(p.media).t }}</b>. {{ leitura(p.media).d }}</div>
+          <div class="d-flex flex-wrap ga-2 my-2">
+            <v-chip size="small" variant="tonal" color="success">4,5 a 5: muito boa</v-chip>
+            <v-chip size="small" variant="tonal" color="success">4 a 4,4: boa</v-chip>
+            <v-chip size="small" variant="tonal" color="orange-darken-2">3 a 3,9: atenção</v-chip>
+            <v-chip size="small" variant="tonal" color="error">Abaixo de 3: ruim</v-chip>
+          </div>
+          <template v-if="p.colunas.length">
+            <div v-if="destaques(p).fortes.length" class="text-body-2 mt-2"><b>Pontos fortes:</b>
+              <span v-for="(x, i) in destaques(p).fortes" :key="x.k">{{ i ? '; ' : ' ' }}{{ x.t }} ({{ nota(x.n) }})</span>
+            </div>
+            <template v-if="destaques(p).atencao.length">
+              <div class="text-body-2 font-weight-bold mt-2">Pedem atenção:</div>
+              <ul class="text-body-2 pl-5">
+                <li v-for="x in destaques(p).atencao" :key="x.k">{{ x.t }} ({{ nota(x.n) }}): {{ DICAS_CLIMA[x.k] }}</li>
+              </ul>
+            </template>
+            <div v-else class="text-body-2 mt-2">Nenhuma pergunta ficou abaixo de 4.</div>
+          </template>
+          <div class="text-caption text-medium-emphasis mt-2">
+            <template v-if="p.respostas < 10">São só {{ p.respostas }} respostas, então uma pessoa sozinha muda bastante a nota. </template>Use como um sinal e compare com a próxima pesquisa. Faixas de referência prática, não é norma oficial.
+          </div>
+        </v-sheet>
       </v-card>
       <v-alert v-if="!pesquisas.length" type="info" variant="tonal">Nenhuma pesquisa ainda. Sugestão: uma a cada 6 meses.</v-alert>
     </template>
@@ -162,7 +188,7 @@ import { useRoute } from 'vue-router'
 import api from '@/composables/useApi'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifStore } from '@/stores/notif'
-import { PERGUNTAS_EXPERIENCIA, PERGUNTAS_SAIDA, MOTIVOS_SAIDA, PERGUNTAS_CLIMA } from './rhPerguntas'
+import { PERGUNTAS_EXPERIENCIA, PERGUNTAS_SAIDA, MOTIVOS_SAIDA, PERGUNTAS_CLIMA, DICAS_CLIMA } from './rhPerguntas'
 
 const auth = useAuthStore()
 const notif = useNotifStore()
@@ -244,6 +270,23 @@ const nota = (v?: number | null) => v == null ? '—' : v.toLocaleString('pt-BR'
 const dlgClima = ref(false)
 const fim15 = (() => { const d = new Date(hojeIso + 'T12:00'); d.setDate(d.getDate() + 14); return d.toISOString().slice(0, 10) })()
 const novaP = ref({ titulo: `Pesquisa de clima ${hojeIso.slice(0, 4)}`, inicio: hojeIso, fim: fim15 })
+// arredonda em 1 casa para a leitura bater com as faixas mostradas (ex.: 3,96 = 4,0 = boa)
+const leitura = (m: number) => {
+  const v = Math.round(m * 10) / 10
+  return v >= 4.5 ? { t: 'muito boa', d: 'Mantenha o que está funcionando.' }
+    : v >= 4 ? { t: 'boa', d: 'A equipe está satisfeita, com alguns pontos a melhorar.' }
+    : v >= 3 ? { t: 'pede atenção', d: 'Converse com a equipe sobre os pontos mais baixos.' }
+    : { t: 'ruim', d: 'Precisa agir logo, começando pelas notas mais baixas.' }
+}
+// da coluna que está na tela: Geral, ou a loja escolhida
+function destaques(p: any) {
+  const n = p.colunas[0]?.n ?? {}
+  const l = PERGUNTAS_CLIMA.filter(q => n[q.k] != null).map(q => ({ ...q, n: Number(n[q.k]) }))
+  return {
+    fortes: l.filter(x => x.n >= 4).sort((a, b) => b.n - a.n).slice(0, 3),
+    atencao: l.filter(x => x.n < 4).sort((a, b) => a.n - b.n),
+  }
+}
 async function criarPesquisa() {
   try { await api.post('/rh-form/clima', { empresaId: auth.empresaId, ...novaP.value }); dlgClima.value = false; await carregar() }
   catch (e: any) { notif.erro(e?.response?.data?.mensagem ?? 'Erro ao abrir.') }
